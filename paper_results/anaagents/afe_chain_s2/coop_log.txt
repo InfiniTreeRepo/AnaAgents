@@ -1,0 +1,803 @@
+=== coop_final_s0  afe_chain seed 2  AES cap 500.0  threshold_mode yaml_window
+  ownership: canonical 42 == owned 42  unowned=[]  duplicates=[]  dims={'lna': 8, 'pga1': 8, 'pga2': 8, 'filt': 10, 'comp': 8}
+  credit scalar: lexicographic  (J = n_fail + m/(1+m); accept iff n_met rises, tie-break mean)
+  Full BO backend: PersistentFullBO  dim=42  constrained=False
+==============================================================================
+=== STAGE 1  valid full-circuit point + structure
+    [fullBO] eval=1 AES=1.0 n_met=1/9 mean=0.100798 worst=0.218947 cons=0 feas=None incumbent=1/9 *IMPROVED*
+  1/9 met, mean=0.1007979
+    _iface_cm_a2           0.8487322
+    _iface_cm_a3           0.8487322
+    _iface_cm_a4           0.8487322
+    _iface_cm_cin          0.9
+    _iface_cm_o1           0.8462245
+    _iface_cm_o2           0.8487322
+    _iface_cm_o3           0.8487322
+    _iface_cm_out          0.8487322
+    _iface_pp_a2           0.2347957
+    _iface_pp_a3           0.9459333
+    _iface_pp_a4           0.8482103
+    _iface_pp_cin          0.0161992
+    _iface_pp_o1           0.2349803
+    _iface_pp_o2           0.9464333
+    _iface_pp_o3           0.8487261
+    _iface_pp_out          0.5672303
+  registry verified: {'metrics': 28, 'verified': 28, 'with_intrinsic_requirement': 0, 'interfaces': 4, 'distinct_interface_quantities': 1}
+
+==============================================================================
+### ROUND 1   partition ['lna', 'pga1', 'pga2', 'filt', 'comp']
+  x_t = Full BO eval 0 (valid_point)  1/9  mean=0.1007979   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={lna: 8, pga1: 8, pga2: 8, filt: 10, comp: 8}  total=42/42
+    lna                  internal=[]  in=[]  out=['out_pp']
+    pga1                 internal=[]  in=['out_pp']  out=['out_pp']
+    pga2                 internal=[]  in=['out_pp']  out=['out_pp']
+    filt                 internal=[]  in=['out_pp']  out=['out_pp']
+    comp                 internal=[]  in=['out_pp']  out=[]
+
+=== STAGE 2  coalition-aware evaluators (boundary {"out_pp": 0.56723})
+    lna                  mode=single_block
+    pga1                 mode=single_block
+    pga2                 mode=single_block
+    filt                 mode=single_block
+    comp                 mode=single_block
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 9.7s  parsed=yes
+    lna                  active=['lna.noise']
+    pga1                 active=['pga1.power']
+    pga2                 active=['pga2.swing']
+    filt                 active=['filt.attenuation']
+    comp                 active=['comp.decision_time']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for [])
+  LLM gpt-oss:120b 6.0s  parsed=yes
+    lna                    capability ['noise_lna_uV_max']
+        proposed  ['noise_lna_uV_max']
+        validated ['noise_lna_uV_max']
+        responsibility noise_lna_uV_max     [DIRECT] {'owners': ['lna']}
+        respo condition noise_lna_uV_max     max 32.0  <- lna.noise_uV (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) (none)
+    pga1                   capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+    pga2                   capability ['swing_pga2_V_min']
+        proposed  ['swing_pga2_V_min']
+        validated ['swing_pga2_V_min']
+        responsibility swing_pga2_V_min     [DIRECT] {'owners': ['pga2']}
+        respo condition swing_pga2_V_min     min 0.95  <- pga2.swing_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) (none)
+    filt                   capability ['atten_filt_dB_min']
+        proposed  ['atten_filt_dB_min']
+        validated ['atten_filt_dB_min']
+        responsibility atten_filt_dB_min    [DIRECT] {'owners': ['filt']}
+        respo condition atten_filt_dB_min    min 24.0  <- filt.atten_dB (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) (none)
+    comp                   capability ['t_decision_ns_max', 'vmargin_V_min']
+        proposed  ['t_decision_ns_max', 'vmargin_V_min']
+        validated ['t_decision_ns_max', 'vmargin_V_min']
+        responsibility t_decision_ns_max    [DIRECT] {'owners': ['comp']}
+        responsibility vmargin_V_min        [DIRECT] {'owners': ['comp']}
+        respo condition t_decision_ns_max    max 0.03  <- comp.t_decision_ns (identity, rel_err None, GRADED_AT_RUNTIME)
+        respo condition vmargin_V_min        min 0.4  <- comp.vmargin_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) (none)
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- out_pp: lna -> pga1
+      sim_001 baseline out_pp=0.23488
+      sim_002 wp_lna -> 12.35  out_pp=0.2230979   why: larger p‑type width raises transconductance, boosting output
+      sim_003 wn_lna -> 8.35  out_pp=0.2443928   why: larger n‑type width improves drive capability and output amp
+      sim_004 mp_lna -> 3.05  out_pp=0.2234036   why: higher p‑device multiplier increases bias current, enhancing
+      observed_capability = [0.223098, 0.244393] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      consumer pga1 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.2230979 high=0.2443928  gap=None  constrainable=False
+  --- out_pp: pga1 -> pga2
+      sim_005 baseline out_pp=0.2376938
+      sim_006 wp_pga1 -> 10.35  out_pp=0.2189114   why: Larger p‑type transistor width raises drive strength, likely
+      sim_007 wn_pga1 -> 7.35  out_pp=0.2517902   why: Increasing n‑type transistor width improves pull‑down capabi
+      sim_008 rf_pga1 -> 1.735e+08  out_pp=0.2377048   why: A higher feedback resistance reduces loading on the stage, w
+      observed_capability = [0.218911, 0.25179] from ['sim_005', 'sim_006', 'sim_007', 'sim_008']
+      consumer pga2 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.2189114 high=0.2517902  gap=None  constrainable=False
+  --- out_pp: pga2 -> filt
+      sim_009 baseline out_pp=0.8485711
+      sim_010 wp_pga2 -> 10.35  out_pp=0.880187   why: Wider p-channel devices lower on-resistance, boosting drive 
+      sim_011 wn_pga2 -> 7.35  out_pp=0.7873953   why: Increasing the n‑channel width similarly reduces resistance 
+      sim_012 cc_pga2 -> 1.28e-11  out_pp=0.8485705   why: Reducing the parasitic capacitance speeds up the node transi
+      observed_capability = [0.787395, 0.880187] from ['sim_009', 'sim_010', 'sim_011', 'sim_012']
+      consumer filt has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.7873953 high=0.880187  gap=None  constrainable=False
+  --- out_pp: filt -> comp
+      sim_013 baseline out_pp=0.1421471
+      sim_014 wp_filt -> 10.35  out_pp=0.1327369   why: Widening the passband lets more signal energy through, likel
+      sim_015 rf_filt -> 1.735e+08  out_pp=0.1425666   why: A larger feedback resistor increases the filter gain, which 
+      sim_016 clpf -> 8.3e-12  out_pp=0.2100675   why: Reducing the low‑pass capacitance raises its cutoff frequenc
+      observed_capability = [0.132737, 0.210067] from ['sim_013', 'sim_014', 'sim_015', 'sim_016']
+      consumer comp has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.1327369 high=0.2100675  gap=None  constrainable=False
+  4 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Local BO RUN/SKIP  (round 1 = screening round, every coalition RUNs)
+  RUN ['lna', 'pga1', 'pga2', 'filt', 'comp']   SKIP (none)   planned 37.202 AES, skipped 0.000 AES
+
+=== STAGE 5  Local BO for EVERY coalition
+    lna                  dim= 8  J_local 0.0687267 -> 0  changed=8  init 6p/2g  OPTIMIZED improved=True  AES 6.273 of 6.273 planned local
+        term {"metric": "noise_lna_uV_max", "value": 36.7231147, "term": 0.06872672638046197, "use": "constraint", "recomputed": false}
+    pga1                 dim= 8  J_local 0.993452 -> 0.991937  changed=8  init 6p/2g  OPTIMIZED improved=True  AES 6.345 of 6.345 planned local
+        term {"metric": "pga1.power", "value": 151.724844, "term": 0.9934522768279928, "use": "performance_objective", "recomputed": false}
+    pga2                 dim= 8  J_local 0.0563941 -> 0.0481064  changed=2  init 6p/2g  OPTIMIZED improved=True  AES 6.282 of 6.282 planned local
+        term {"metric": "swing_pga2_V_min", "value": 0.848571131, "term": 0.056394138242175484, "use": "constraint", "recomputed": false}
+    filt                 dim=10  J_local 0.0292006 -> 0  changed=4  init 6p/2g  OPTIMIZED improved=True  AES 6.345 of 6.345 planned local
+        term {"metric": "atten_filt_dB_min", "value": 22.63814, "term": 0.029200564173442595, "use": "constraint", "recomputed": false}
+    comp                 dim= 8  J_local 0.372944 -> 0.127559  changed=4  init 6p/2g  OPTIMIZED improved=True  AES 6.957 of 6.957 planned local
+        term {"metric": "t_decision_ns_max", "value": 0.041, "term": 0.15492957746478875, "use": "constraint", "recomputed": false}
+        term {"metric": "vmargin_V_min", "value": 0.2568065, "term": 0.2180147425459401, "use": "constraint", "recomputed": false}
+  local search dimensions sum = 42 / 42
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    [fullBO] eval=2 AES=45.4 n_met=1/9 mean=0.082805 worst=0.216689 cons=0 feas=None incumbent=1/9 *IMPROVED*
+    V_standalone(lna                 ) = +0.01509506   1/9 mean=0.08280531 cache_hit=False  eval 1  patch 0e516bfaa25e vs x_t ee05b8af4e8c (8 params differ)  AES 1.000
+    V_standalone(pga1                ) = +0.003667949   1/9 mean=0.09637108 cache_hit=False  eval 2  patch 9fa716543556 vs x_t ee05b8af4e8c (8 params differ)  AES 1.000
+        CROSS_SPEC_TRADEOFF: responsibility specs ['swing_pga2_V_min'] improved, compensation needed for ['atten_filt_dB_min', 'gain_total_dB_min', 'noise_lna_uV_max', 'pavg_uW_max', 'vmargin_V_min']
+    V_standalone(pga2                ) = -0.0004445664   1/9 mean=0.1013368 cache_hit=False  eval 3  patch adb7ff3f0f58 vs x_t ee05b8af4e8c (2 params differ)  AES 1.000
+    [fullBO] eval=5 AES=48.4 n_met=2/9 mean=0.112493 worst=0.197629 cons=0 feas=None incumbent=2/9 *IMPROVED*
+    V_standalone(filt                ) = +0.9904499   2/9 mean=0.1124932 cache_hit=False  eval 4  patch aea2de7dc6a3 vs x_t ee05b8af4e8c (4 params differ)  AES 1.000
+    [fullBO] eval=6 AES=49.4 n_met=2/9 mean=0.078875 worst=0.185025 cons=0 feas=None incumbent=2/9 *IMPROVED*
+    V_standalone(comp                ) = +1.01846   2/9 mean=0.07887453 cache_hit=False  eval 5  patch 4c4f2f891890 vs x_t ee05b8af4e8c (4 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): ['comp', 'filt', 'lna', 'pga1']
+    comp                 standalone +1.01846  conditional +1.01846  ACCEPT  (n_met rose 1 -> 2)
+    [fullBO] eval=7 AES=50.4 n_met=3/9 mean=0.089637 worst=0.210813 cons=0 feas=None incumbent=3/9 *IMPROVED*
+    filt                 standalone +0.9904499  conditional +0.9908452 given ['comp']  ACCEPT  (n_met rose 2 -> 3)
+    [fullBO] eval=8 AES=51.4 n_met=3/9 mean=0.070695 worst=0.198003 cons=0 feas=None incumbent=3/9 *IMPROVED*
+    lna                  standalone +0.01509506  conditional +0.01623559 given ['comp', 'filt']  ACCEPT  (n_met unchanged at 3, mean_violation fell 0.0896368 -> 0.0706952)
+    [fullBO] eval=9 AES=52.4 n_met=4/9 mean=0.066572 worst=0.196717 cons=0 feas=None incumbent=4/9 *IMPROVED*
+    pga1                 standalone +0.003667949  conditional +1.00361 given ['comp', 'filt', 'lna']  ACCEPT  (n_met rose 3 -> 4)
+    accepted patch set: ['comp', 'filt', 'lna', 'pga1']
+    x_agent_t (4 accepted patch(es)) 4/9 mean=0.06657216  V=+3.029151  improved=True
+    lna                    diagnostic_case=POSITIVE  (V_standalone = +0.01509506 > 0)
+    pga1                   diagnostic_case=POSITIVE  (V_standalone = +0.003667949 > 0)
+    pga2                   diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    filt                   diagnostic_case=POSITIVE  (V_standalone = +0.9904499 > 0)
+    comp                   diagnostic_case=POSITIVE  (V_standalone = +1.01846 > 0)
+  experience ledger: {'local_samples': 45, 'intervention_history': 5, 'interface_history': 4, 'coordinator_history': 0, 'interactions': 3, 'sign_flips': 0}
+
+=== STAGE 7  persistent 54-D Full BO segment
+    [fullBO] eval=10 AES=53.4 n_met=5/9 mean=0.161113 worst=0.842105 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=25 AES=68.4 n_met=3/9 mean=0.044839 worst=0.153842 cons=0 feas=None incumbent=5/9
+    [fullBO] eval=40 AES=83.4 n_met=5/9 mean=0.028808 worst=0.080619 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=41 AES=84.4 n_met=5/9 mean=0.028618 worst=0.083612 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=43 AES=86.4 n_met=5/9 mean=0.026691 worst=0.079369 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=45 AES=88.4 n_met=5/9 mean=0.026554 worst=0.078111 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=46 AES=89.4 n_met=5/9 mean=0.026010 worst=0.075210 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=50 AES=93.4 n_met=5/9 mean=0.028028 worst=0.085998 cons=0 feas=None incumbent=5/9
+    [fullBO] eval=51 AES=94.4 n_met=5/9 mean=0.023510 worst=0.072400 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=52 AES=95.4 n_met=5/9 mean=0.023472 worst=0.072637 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=53 AES=96.4 n_met=5/9 mean=0.023038 worst=0.072661 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=54 AES=97.4 n_met=5/9 mean=0.019413 worst=0.075974 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=55 AES=98.4 n_met=5/9 mean=0.018987 worst=0.078272 cons=0 feas=None incumbent=5/9 *IMPROVED*
+    [fullBO] eval=56 AES=99.4 n_met=6/9 mean=0.020373 worst=0.080666 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=57 AES=100.4 n_met=6/9 mean=0.019282 worst=0.080215 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=59 AES=102.4 n_met=6/9 mean=0.019176 worst=0.081650 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=63 AES=106.4 n_met=6/9 mean=0.018692 worst=0.080076 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=64 AES=107.4 n_met=6/9 mean=0.018546 worst=0.095454 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=67 AES=110.4 n_met=6/9 mean=0.018260 worst=0.087566 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=71 AES=114.4 n_met=6/9 mean=0.016856 worst=0.075022 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=72 AES=115.4 n_met=6/9 mean=0.016266 worst=0.069395 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=73 AES=116.4 n_met=6/9 mean=0.016106 worst=0.069262 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=74 AES=117.4 n_met=6/9 mean=0.016073 worst=0.069768 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=75 AES=118.4 n_met=6/9 mean=0.016017 worst=0.069872 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=76 AES=119.4 n_met=6/9 mean=0.015937 worst=0.069973 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=77 AES=120.4 n_met=6/9 mean=0.015896 worst=0.070165 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] eval=79 AES=122.4 n_met=6/9 mean=0.015741 worst=0.070091 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    [fullBO] segment 'coop_r1': +70 evals (GP train 10, gp iters 57), incumbent 4 -> 6
+    +70 evaluations, 57 BO iterations over all 42 parameters (GP train 10, tr_continued=True)
+    incumbent now eval 79 (full_bo)  6/9  mean=0.01574078
+    Full BO resets=0  one_dataset=True  observations=80
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=regroup  proposed=['comp+filt+pga2', 'lna+pga1']
+    reason: Merge pga2 with the strong positive filt/comp coalition to offset its negative system impact, and keep lna and pga1 together to exploit their synergy 
+    next partition ['comp+filt+pga2', 'lna+pga1']  valid=True  total_dim=42
+
+==============================================================================
+### ROUND 2   partition ['comp+filt+pga2', 'lna+pga1']
+  x_t = Full BO eval 79 (full_bo)  6/9  mean=0.01574078   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={comp+filt+pga2: 26, lna+pga1: 16}  total=42/42
+    comp+filt+pga2       internal=['pga2->filt[out_pp]', 'filt->comp[out_pp]']  in=['out_pp']  out=[]
+    lna+pga1             internal=['lna->pga1[out_pp]']  in=[]  out=['out_pp']
+
+=== STAGE 2  coalition-aware evaluators (boundary {"out_pp": 0.705062})
+    comp+filt+pga2       mode=per_block_with_internal_injection  internal=['pga2->filt[out_pp]', 'filt->comp[out_pp]']
+    lna+pga1             mode=per_block_with_internal_injection  internal=['lna->pga1[out_pp]']
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 11.2s  parsed=yes
+    comp+filt+pga2       active=['pga2.power']
+    lna+pga1             active=['lna.gain']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['comp', 'filt', 'lna', 'pga1', 'pga2'])
+  LLM gpt-oss:120b 8.1s  parsed=yes
+    comp+filt+pga2         capability ['atten_filt_dB_min', 'swing_pga2_V_min', 't_decision_ns_max', 'vmargin_V_min']
+        proposed  ['atten_filt_dB_min', 'swing_pga2_V_min']
+        validated ['atten_filt_dB_min', 'swing_pga2_V_min']
+        responsibility atten_filt_dB_min    [DIRECT] {'owners': ['filt']}
+        responsibility swing_pga2_V_min     [DIRECT] {'owners': ['pga2']}
+        respo condition atten_filt_dB_min    min 24.0  <- filt.atten_dB (identity, rel_err None, GRADED_AT_RUNTIME)
+        respo condition swing_pga2_V_min     min 0.95  <- pga2.swing_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition t_decision_ns_max    max 0.03  <- comp.t_decision_ns (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition vmargin_V_min        min 0.4  <- comp.vmargin_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['t_decision_ns_max', 'vmargin_V_min']
+    lna+pga1               capability ['noise_lna_uV_max']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition noise_lna_uV_max     max 32.0  <- lna.noise_uV (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['noise_lna_uV_max']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- out_pp: lna+pga1 -> comp+filt+pga2
+      sim_001 baseline out_pp=0.4205737
+      sim_002 wp_pga1 -> 10.8289  out_pp=0.4035689   why: Wider p‑type channel reduces on‑resistance, allowing more cu
+      sim_003 lp_pga1 -> 0.15  out_pp=0.2772556   why: Shortening the p‑type channel further cuts resistance, boost
+      sim_004 rf_pga1 -> 3.86598e+07  out_pp=0.4204187   why: Lower series resistance improves voltage swing across the de
+      observed_capability = [0.277256, 0.420574] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      consumer pga2 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.2772556 high=0.4205737  gap=None  constrainable=False
+  1 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 7.1s  parsed=True
+    comp+filt+pga2         RUN  [coordinator]  The coalition composition and active metric have changed (C: LOCAL_SYSTEM_MISMATCH WITH CHANGED CONTEXT) and t
+        cited: ['UNRESOLVED', 'V_standalone', 'pga2.power', 'pga2.swing', 'round 1', 'swing_pga2_V_min']
+    lna+pga1               RUN  [coordinator]  Members of this coalition have previously produced positive full‑system improvements (A: POSITIVE HISTORY). Th
+        cited: ['POSITIVE', 'V_standalone', 'lna.noise', 'pga1.power', 'round 1']
+  RUN ['comp+filt+pga2', 'lna+pga1']   SKIP (none)   planned 34.202 AES, skipped 0.000 AES
+
+=== STAGE 5  Local BO for EVERY coalition
+    comp+filt+pga2       dim=26  J_local 0.167427 -> 0.148898  changed=14  init 6p/2g  OPTIMIZED improved=True  AES 19.584 of 19.584 planned local
+        term {"metric": "atten_filt_dB_min", "value": 19.742156, "term": 0.09733960072749955, "use": "constraint", "recomputed": false}
+        term {"metric": "swing_pga2_V_min", "value": 0.825555207, "term": 0.07008781957856633, "use": "constraint", "recomputed": false}
+        term {"metric": "t_decision_ns_max", "value": 0.027, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "vmargin_V_min", "value": 0.4133975, "term": 0.0, "use": "constraint", "recomputed": false}
+    lna+pga1             dim=16  J_local 0.0402427 -> 0.0393991  changed=11  init 6p/2g  OPTIMIZED improved=True  AES 12.618 of 12.618 planned local
+        term {"metric": "noise_lna_uV_max", "value": 31.9319609, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "lna.gain", "value": 23.8492, "term": 0.04024274423321475, "use": "performance_objective", "recomputed": false}
+  local search dimensions sum = 42 / 42
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+        CROSS_SPEC_TRADEOFF: responsibility specs ['atten_filt_dB_min'] improved, compensation needed for ['bw_total_kHz_min', 'noise_lna_uV_max', 'settle_us_max', 'swing_pga2_V_min']
+    V_standalone(comp+filt+pga2      ) = -0.01083183   6/9 mean=0.02704062 cache_hit=False  eval 80  patch 000d2ece7803 vs x_t 2b8b6a5f3f54 (14 params differ)  AES 1.000
+    V_standalone(lna+pga1            ) = -2.007481   4/9 mean=0.02351826 cache_hit=False  eval 81  patch 74812d62139b vs x_t 2b8b6a5f3f54 (11 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 6/9 mean=0.01574078  V=+0  improved=False
+    LOO comp         reverted 3 params to x_t -> contribution -0.000709063
+    LOO filt         reverted 5 params to x_t -> contribution -0.004793583
+    LOO pga2         reverted 6 params to x_t -> contribution +0.9998842
+    LOO lna          reverted 3 params to x_t -> contribution +0.0008591177
+    [fullBO] eval=86 AES=164.4 n_met=6/9 mean=0.015730 worst=0.070061 cons=0 feas=None incumbent=6/9 *IMPROVED*
+    LOO pga1         reverted 8 params to x_t -> contribution -2.007491
+    comp+filt+pga2         diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    lna+pga1               diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+  experience ledger: {'local_samples': 90, 'intervention_history': 7, 'interface_history': 5, 'coordinator_history': 1, 'interactions': 3, 'sign_flips': 0}
+
+=== STAGE 7  persistent 54-D Full BO segment
+    [fullBO] eval=87 AES=165.4 n_met=7/9 mean=0.014722 worst=0.072231 cons=0 feas=None incumbent=7/9 *IMPROVED*
+    [fullBO] eval=91 AES=169.4 n_met=7/9 mean=0.014516 worst=0.071692 cons=0 feas=None incumbent=7/9 *IMPROVED*
+    [fullBO] eval=92 AES=170.4 n_met=7/9 mean=0.014482 worst=0.071700 cons=0 feas=None incumbent=7/9 *IMPROVED*
+    [fullBO] eval=93 AES=171.4 n_met=7/9 mean=0.014449 worst=0.071716 cons=0 feas=None incumbent=7/9 *IMPROVED*
+    [fullBO] eval=94 AES=172.4 n_met=7/9 mean=0.014427 worst=0.071697 cons=0 feas=None incumbent=7/9 *IMPROVED*
+    [fullBO] eval=95 AES=173.4 n_met=7/9 mean=0.014386 worst=0.071787 cons=0 feas=None incumbent=7/9 *IMPROVED*
+    [fullBO] eval=97 AES=175.4 n_met=7/9 mean=0.014328 worst=0.071689 cons=0 feas=None incumbent=7/9 *IMPROVED*
+    [fullBO] eval=100 AES=178.4 n_met=6/9 mean=0.014448 worst=0.071710 cons=0 feas=None incumbent=7/9
+    [fullBO] eval=125 AES=203.4 n_met=6/9 mean=0.016345 worst=0.073017 cons=0 feas=None incumbent=7/9
+    [fullBO] eval=150 AES=228.4 n_met=7/9 mean=0.016124 worst=0.072639 cons=0 feas=None incumbent=7/9
+    [fullBO] segment 'coop_r2': +70 evals (GP train 87, gp iters 70), incumbent 6 -> 7
+    +70 evaluations, 70 BO iterations over all 42 parameters (GP train 87, tr_continued=True)
+    incumbent now eval 97 (full_bo)  7/9  mean=0.01432784
+    Full BO resets=0  one_dataset=True  observations=157
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=split  proposed=['comp+filt', 'pga2', 'lna', 'pga1']
+    reason: Local‑system mismatch: both coalitions produced negative full‑circuit credit despite local metric improvements; separating the hurting blocks isolates
+    next partition ['comp+filt', 'pga2', 'lna', 'pga1']  valid=True  total_dim=42
+
+==============================================================================
+### ROUND 3   partition ['comp+filt', 'pga2', 'lna', 'pga1']
+  x_t = Full BO eval 97 (full_bo)  7/9  mean=0.01432784   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={comp+filt: 18, pga2: 8, lna: 8, pga1: 8}  total=42/42
+    comp+filt            internal=['filt->comp[out_pp]']  in=['out_pp']  out=[]
+    pga2                 internal=[]  in=['out_pp']  out=['out_pp']
+    lna                  internal=[]  in=[]  out=['out_pp']
+    pga1                 internal=[]  in=['out_pp']  out=['out_pp']
+
+=== STAGE 2  coalition-aware evaluators (boundary {"out_pp": 0.722338})
+    comp+filt            mode=per_block_with_internal_injection  internal=['filt->comp[out_pp]']
+    pga2                 mode=single_block
+    lna                  mode=single_block
+    pga1                 mode=single_block
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 5.6s  parsed=yes
+    comp+filt            active=['filt.attenuation']
+    pga2                 active=['pga2.swing']
+    lna                  active=['lna.power']
+    pga1                 active=['pga1.power']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['comp', 'filt', 'lna', 'pga1', 'pga2'])
+  LLM gpt-oss:120b 3.9s  parsed=yes
+    comp+filt              capability ['atten_filt_dB_min', 't_decision_ns_max', 'vmargin_V_min']
+        proposed  ['atten_filt_dB_min']
+        validated ['atten_filt_dB_min']
+        responsibility atten_filt_dB_min    [DIRECT] {'owners': ['filt']}
+        respo condition atten_filt_dB_min    min 24.0  <- filt.atten_dB (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition t_decision_ns_max    max 0.03  <- comp.t_decision_ns (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition vmargin_V_min        min 0.4  <- comp.vmargin_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['t_decision_ns_max', 'vmargin_V_min']
+    pga2                   capability ['swing_pga2_V_min']
+        proposed  ['swing_pga2_V_min']
+        validated ['swing_pga2_V_min']
+        responsibility swing_pga2_V_min     [DIRECT] {'owners': ['pga2']}
+        respo condition swing_pga2_V_min     min 0.95  <- pga2.swing_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) (none)
+    lna                    capability ['noise_lna_uV_max']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition noise_lna_uV_max     max 32.0  <- lna.noise_uV (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['noise_lna_uV_max']
+    pga1                   capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- out_pp: pga2 -> comp+filt
+      sim_001 baseline out_pp=0.8228488
+      sim_002 wp_pga2 -> 10.3501  out_pp=0.8482614   why: Wider p‑type devices lower on‑resistance, allowing stronger 
+      sim_003 lp_pga2 -> 0.15  out_pp=0.8672982   why: Shortening the p‑type channel reduces its resistance, boosti
+      sim_004 rf_pga2 -> 1.55254e+08  out_pp=0.8228522   why: A larger feedback resistor raises the effective gain of the 
+      observed_capability = [0.822849, 0.867298] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      consumer filt has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.8228488 high=0.8672982  gap=None  constrainable=False
+  --- out_pp: lna -> pga1
+      sim_005 baseline out_pp=0.3242051
+      sim_006 wp_lna -> 12.6318  out_pp=0.3074151   why: Wider transistor increases transconductance and output swing
+      sim_007 lp_lna -> 0.15  out_pp=0.2570279   why: Shortening the channel reduces resistance, boosting gain and
+      sim_008 rf_lna -> 1.61133e+08  out_pp=0.3242172   why: Higher bias current provides more drive capability, enhancin
+      observed_capability = [0.257028, 0.324217] from ['sim_005', 'sim_006', 'sim_007', 'sim_008']
+      consumer pga1 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.2570279 high=0.3242172  gap=None  constrainable=False
+  --- out_pp: pga1 -> pga2
+      sim_009 baseline out_pp=0.3877661
+      sim_010 wp_pga1 -> 11.0052  out_pp=0.3694533   why: Wider p‑type devices lower on‑resistance and boost drive, ra
+      sim_011 lp_pga1 -> 0.15  out_pp=0.2725239   why: Shortening the p‑type channel reduces its resistance, allowi
+      sim_012 wn_pga1 -> 7.88636  out_pp=0.4140093   why: Wider n‑type devices increase pull‑down strength, helping th
+      observed_capability = [0.272524, 0.414009] from ['sim_009', 'sim_010', 'sim_011', 'sim_012']
+      consumer pga2 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.2725239 high=0.4140093  gap=None  constrainable=False
+  3 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 7.3s  parsed=True
+    comp+filt              RUN  [coordinator]  Positive system‑level improvement on the same metric that is currently failing (filter attenuation) and this c
+        cited: ['POSITIVE', 'V_standalone', 'atten_filt_dB_min', 'filt.attenuation']
+    pga2                   RUN  [coordinator]  A measurable local metric (pga2.swing) is tied to a spec that is currently failing, giving a concrete repair o
+        cited: ['UNRESOLVED', 'V_standalone', 'pga2.swing', 'swing_pga2_V_min']
+    lna                    SKIP [coordinator]  No current repair target or trade‑off involving lna.power; without new context the intervention offers no syst
+        cited: ['POSITIVE', 'V_standalone', 'atten_filt_dB_min', 'lna.noise', 'lna.power', 'swing_pga2_V_min']
+    pga1                   SKIP [coordinator]  No measurable opportunity tied to a failing spec and no new mismatch or trade‑off evidence; skipping avoids un
+        cited: ['POSITIVE', 'V_standalone', 'atten_filt_dB_min', 'pga1.power', 'swing_pga2_V_min']
+  RUN ['comp+filt', 'pga2']   SKIP ['lna', 'pga1']   planned 36.202 AES, skipped 14.618 AES
+
+=== STAGE 5  Local BO for EVERY coalition  (SKIP: ['lna', 'pga1'])
+    comp+filt            dim=18  J_local 0.0918982 -> 0.0219699  changed=10  init 6p/2g  OPTIMIZED improved=True  AES 13.302 of 13.302 planned local
+        term {"metric": "atten_filt_dB_min", "value": 19.960142, "term": 0.09189820178469847, "use": "constraint", "recomputed": false}
+        term {"metric": "t_decision_ns_max", "value": 0.026, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "vmargin_V_min", "value": 0.4239503, "term": 0.0, "use": "constraint", "recomputed": false}
+    pga2                 dim= 8  J_local 0.0717214 -> 0.0254091  changed=8  init 6p/2g  OPTIMIZED improved=True  AES 6.282 of 6.282 planned local
+        term {"metric": "swing_pga2_V_min", "value": 0.822848773, "term": 0.07172141749283875, "use": "constraint", "recomputed": false}
+    lna                  SKIP -- 0 simulations (7.273 AES not spent): No current repair target or trade‑off involving lna.power; without new context the interve
+    pga1                 SKIP -- 0 simulations (7.345 AES not spent): No measurable opportunity tied to a failing spec and no new mismatch or trade‑off evidence
+  local search dimensions sum = 26 / 42  (2 coalition(s) SKIPped, so the searched dimensions are deliberately below the partition total)
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+        CROSS_SPEC_TRADEOFF: responsibility specs ['atten_filt_dB_min'] improved, compensation needed for ['bw_total_kHz_min', 'noise_lna_uV_max', 'settle_us_max', 'swing_pga2_V_min']
+    V_standalone(comp+filt           ) = -1.015837   6/9 mean=0.03088786 cache_hit=False  eval 157  patch e503a629c434 vs x_t 02fb799b525a (10 params differ)  AES 1.000
+    [fullBO] eval=158 AES=264.4 n_met=7/9 mean=0.008609 worst=0.052163 cons=0 feas=None incumbent=7/9 *IMPROVED*
+    V_standalone(pga2                ) = +0.005590144   7/9 mean=0.008608785 cache_hit=False  eval 158  patch c730ce996346 vs x_t 02fb799b525a (8 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): ['pga2']
+    pga2                 standalone +0.005590144  conditional +0.005590144  ACCEPT  (n_met unchanged at 7, mean_violation fell 0.0143278 -> 0.00860879)
+    accepted patch set: ['pga2']
+    x_agent_t (1 accepted patch(es)) 7/9 mean=0.008608785  V=+0.005590144  improved=True
+    LOO comp         reverted 6 params to x_t -> contribution -0.001713968
+    LOO filt         reverted 4 params to x_t -> contribution -0.01532082
+    comp+filt              diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    pga2                   diagnostic_case=POSITIVE  (V_standalone = +0.005590144 > 0)
+  experience ledger: {'local_samples': 117, 'intervention_history': 9, 'interface_history': 8, 'coordinator_history': 2, 'interactions': 3, 'sign_flips': 0}
+
+  SKIP accounting: planned 36.202 AES, actual local+patch 21.584 AES, skipped 14.618 AES -> 14.618 AES returned to the Full BO segment
+
+=== STAGE 7  persistent 54-D Full BO segment
+    segment budget 70 + 14.618 returned = 84.618 AES (same optimizer, same dataset, no reset)
+    [fullBO] eval=175 AES=281.4 n_met=6/9 mean=0.009504 worst=0.051993 cons=0 feas=None incumbent=7/9
+    [fullBO] eval=182 AES=288.4 n_met=8/9 mean=0.017532 worst=0.157786 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=200 AES=306.4 n_met=7/9 mean=0.004660 worst=0.033843 cons=0 feas=None incumbent=8/9
+    [fullBO] eval=225 AES=331.4 n_met=7/9 mean=0.003585 worst=0.031488 cons=0 feas=None incumbent=8/9
+    [fullBO] eval=231 AES=337.4 n_met=8/9 mean=0.003239 worst=0.029155 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] segment 'coop_r3': +84 evals (GP train 162, gp iters 84), incumbent 7 -> 8
+    +84 evaluations, 84 BO iterations over all 42 parameters (GP train 162, tr_continued=True)
+    incumbent now eval 232 (full_bo)  8/9  mean=0.003239407
+    Full BO resets=0  one_dataset=True  observations=246
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=split  proposed=['comp', 'filt', 'pga2', 'lna', 'pga1']
+    reason: comp+filt exhibited local‑global mismatch; splitting restores local‑system fidelity while retaining pga2, which improves the failing specs.
+    next partition ['comp', 'filt', 'pga2', 'lna', 'pga1']  valid=True  total_dim=42
+
+==============================================================================
+### ROUND 4   partition ['comp', 'filt', 'pga2', 'lna', 'pga1']
+  x_t = Full BO eval 232 (full_bo)  8/9  mean=0.003239407   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={comp: 8, filt: 10, pga2: 8, lna: 8, pga1: 8}  total=42/42
+    comp                 internal=[]  in=['out_pp']  out=[]
+    filt                 internal=[]  in=['out_pp']  out=['out_pp']
+    pga2                 internal=[]  in=['out_pp']  out=['out_pp']
+    lna                  internal=[]  in=[]  out=['out_pp']
+    pga1                 internal=[]  in=['out_pp']  out=['out_pp']
+
+=== STAGE 2  coalition-aware evaluators (boundary {"out_pp": 0.737745})
+    comp                 mode=single_block
+    filt                 mode=single_block
+    pga2                 mode=single_block
+    lna                  mode=single_block
+    pga1                 mode=single_block
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 31.1s  parsed=yes
+    comp                 active=['comp.margin']
+    filt                 active=['filt.attenuation']
+    pga2                 active=['pga2.gain']
+    lna                  active=['lna.power']
+    pga1                 active=['pga1.power']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['comp', 'filt', 'lna', 'pga1', 'pga2'])
+  LLM gpt-oss:120b 7.9s  parsed=yes
+    comp                   capability ['t_decision_ns_max', 'vmargin_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition t_decision_ns_max    max 0.03  <- comp.t_decision_ns (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition vmargin_V_min        min 0.4  <- comp.vmargin_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['t_decision_ns_max', 'vmargin_V_min']
+    filt                   capability ['atten_filt_dB_min']
+        proposed  ['atten_filt_dB_min']
+        validated ['atten_filt_dB_min']
+        responsibility atten_filt_dB_min    [DIRECT] {'owners': ['filt']}
+        respo condition atten_filt_dB_min    min 24.0  <- filt.atten_dB (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) (none)
+    pga2                   capability ['swing_pga2_V_min']
+        proposed  ['atten_filt_dB_min']
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        excluded atten_filt_dB_min    [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        guard condition swing_pga2_V_min     min 0.95  <- pga2.swing_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['swing_pga2_V_min']
+    lna                    capability ['noise_lna_uV_max']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition noise_lna_uV_max     max 32.0  <- lna.noise_uV (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['noise_lna_uV_max']
+    pga1                   capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- out_pp: filt -> comp
+      sim_001 baseline out_pp=0.3354757
+      sim_002 wp_filt -> 8.9762  out_pp=0.3814588   why: Raising the high‑pass pole widens the pass‑band, allowing mo
+      sim_003 wn_filt -> 7.6184  out_pp=0.3652483   why: Increasing the low‑pass pole similarly expands the usable ba
+      sim_004 rlpf -> 140083  out_pp=0.2382914   why: A larger load resistance reduces loading loss on the filter,
+      observed_capability = [0.238291, 0.381459] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      consumer comp has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.2382914 high=0.3814588  gap=None  constrainable=False
+  --- out_pp: pga2 -> filt
+      sim_005 baseline out_pp=0.9498338
+      sim_006 wp_pga2 -> 15.0685  out_pp=0.9684806   why: Wider p‑type devices increase drive strength, likely raising
+      sim_007 wn_pga2 -> 5.96841  out_pp=0.8629301   why: Larger n‑type width improves pull‑down capability, which sho
+      sim_008 cc_pga2 -> 1.66246e-11  out_pp=0.9498333   why: Reducing parasitic capacitance speeds transitions, potential
+      observed_capability = [0.86293, 0.968481] from ['sim_005', 'sim_006', 'sim_007', 'sim_008']
+      consumer filt has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.8629301 high=0.9684806  gap=None  constrainable=False
+  --- out_pp: lna -> pga1
+      sim_009 baseline out_pp=0.6168989
+      sim_010 wp_lna -> 11.184  out_pp=0.6182346   why: Larger p‑type width boosts drive strength and gain, likely r
+      sim_011 cc_lna -> 2.93035e-11  out_pp=0.616716   why: Reducing the coupling capacitance eases loading, which shoul
+      sim_012 rf_lna -> 1.65535e+08  out_pp=0.6169283   why: Higher bias current provides more power to the stage, potent
+      observed_capability = [0.616716, 0.618235] from ['sim_009', 'sim_010', 'sim_011', 'sim_012']
+      consumer pga1 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.616716 high=0.6182346  gap=None  constrainable=False
+  --- out_pp: pga1 -> pga2
+      sim_013 baseline out_pp=0.2578623
+      sim_014 wp_pga1 -> 10.9338  out_pp=0.2418847   why: Wider p‑type devices lower on‑resistance, allowing more curr
+      sim_015 lp_pga1 -> 0.15  out_pp=0.2413131   why: Shortening the p‑type channel reduces channel resistance, wh
+      sim_016 rf_pga1 -> 5.82808e+07  out_pp=0.2578304   why: Lowering the series resistance improves drive capability, in
+      observed_capability = [0.241313, 0.257862] from ['sim_013', 'sim_014', 'sim_015', 'sim_016']
+      consumer pga2 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.2413131 high=0.2578623  gap=None  constrainable=False
+  4 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 8.7s  parsed=True
+    comp                   RUN  [coordinator]  Positive full‑system improvement previously observed; no recent negative evidence and parameters were changed.
+        cited: ['POSITIVE', 'V_standalone', 'round 1']
+    filt                   RUN  [coordinator]  Current repair opportunity: increasing filter attenuation can address the failing spec.
+        cited: ['atten_filt_dB_min', 'filt.attenuation']
+    pga2                   RUN  [coordinator]  Positive full‑system improvement previously observed; recent run changed parameters.
+        cited: ['POSITIVE', 'V_standalone', 'round 3']
+    lna                    RUN  [coordinator]  Positive full‑system improvement previously observed; recent interventions altered parameters.
+        cited: ['POSITIVE', 'V_standalone', 'round 1']
+    pga1                   RUN  [coordinator]  Positive full‑system improvement previously observed; parameters were adjusted in prior runs.
+        cited: ['POSITIVE', 'V_standalone', 'round 1']
+  RUN ['comp', 'filt', 'pga2', 'lna', 'pga1']   SKIP (none)   planned 37.202 AES, skipped 0.000 AES
+
+=== STAGE 5  Local BO for EVERY coalition
+    comp                 dim= 8  J_local 0.67647 -> 0.588177  changed=5  init 6p/2g  OPTIMIZED improved=True  AES 6.957 of 6.957 planned local
+        term {"metric": "t_decision_ns_max", "value": 0.019, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "vmargin_V_min", "value": 0.4782628, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "comp.margin", "value": 0.4782628, "term": 0.6764697048454442, "use": "performance_objective", "recomputed": false}
+    filt                 dim=10  J_local 0.0704128 -> 0  changed=10  init 6p/1g  OPTIMIZED improved=True  AES 5.640 of 6.345 planned local
+        term {"metric": "atten_filt_dB_min", "value": 20.842514, "term": 0.07041277837366564, "use": "constraint", "recomputed": false}
+    pga2                 dim= 8  J_local 0.0448511 -> 0.0448511  changed=0  init 0p/0g  NOT_OPTIMIZED improved=False  AES 0.698 of 6.282 planned local
+        term {"metric": "swing_pga2_V_min", "value": 0.949833797, "term": 8.74829157489298e-05, "use": "constraint", "recomputed": false}
+        term {"metric": "pga2.gain", "value": 21.33958, "term": 0.0447635989575453, "use": "performance_objective", "recomputed": false}
+    lna                  dim= 8  J_local 0.992818 -> 0.992818  changed=0  init 0p/0g  NOT_OPTIMIZED improved=False  AES 0.697 of 6.273 planned local
+        term {"metric": "noise_lna_uV_max", "value": 29.2504737, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "lna.power", "value": 138.231018, "term": 0.9928176923909298, "use": "performance_objective", "recomputed": false}
+    pga1                 dim= 8  J_local 0.992945 -> 0.992945  changed=0  init 0p/0g  NOT_OPTIMIZED improved=False  AES 0.705 of 6.345 planned local
+        term {"metric": "pga1.power", "value": 140.750964, "term": 0.9929453742550914, "use": "performance_objective", "recomputed": false}
+  local search dimensions sum = 42 / 42
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    V_standalone(comp                ) = -2.004818   6/9 mean=0.008112611 cache_hit=False  eval 246  patch d8815f8113b4 vs x_t bba082c616d0 (5 params differ)  AES 1.000
+        CROSS_SPEC_TRADEOFF: responsibility specs ['atten_filt_dB_min'] improved, compensation needed for ['bw_total_kHz_min', 'gain_total_dB_min', 'noise_lna_uV_max', 'pavg_uW_max', 'settle_us_max', 'vmargin_V_min']
+    V_standalone(filt                ) = -1.042965   7/9 mean=0.04843127 cache_hit=False  eval 247  patch a04f9acb16c1 vs x_t bba082c616d0 (10 params differ)  AES 1.000
+    V_standalone(pga2                ) = +0   8/9 mean=0.003239407 cache_hit=True  eval 248  patch bba082c616d0 vs x_t bba082c616d0 (0 params differ)  AES 0.000
+    V_standalone(lna                 ) = +0   8/9 mean=0.003239407 cache_hit=True  eval 249  patch bba082c616d0 vs x_t bba082c616d0 (0 params differ)  AES 0.000
+    V_standalone(pga1                ) = +0   8/9 mean=0.003239407 cache_hit=True  eval 250  patch bba082c616d0 vs x_t bba082c616d0 (0 params differ)  AES 0.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 8/9 mean=0.003239407  V=+0  improved=False
+    comp                   diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    filt                   diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    pga2                   diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+    lna                    diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+    pga1                   diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+  experience ledger: {'local_samples': 137, 'intervention_history': 14, 'interface_history': 12, 'coordinator_history': 3, 'interactions': 3, 'sign_flips': 0}
+
+=== STAGE 7  persistent 54-D Full BO segment
+    [fullBO] eval=250 AES=382.3 n_met=7/9 mean=0.003868 worst=0.034168 cons=0 feas=None incumbent=8/9
+    [fullBO] eval=272 AES=404.3 n_met=8/9 mean=0.003146 worst=0.028315 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=275 AES=407.3 n_met=8/9 mean=0.003132 worst=0.028190 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=276 AES=408.3 n_met=8/9 mean=0.002833 worst=0.025494 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=291 AES=423.3 n_met=8/9 mean=0.002761 worst=0.024852 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=294 AES=426.3 n_met=8/9 mean=0.002619 worst=0.023574 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=296 AES=428.3 n_met=8/9 mean=0.002459 worst=0.022135 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=300 AES=432.3 n_met=7/9 mean=0.003699 worst=0.019276 cons=0 feas=None incumbent=8/9
+    [fullBO] segment 'coop_r4': +70 evals (GP train 251, gp iters 70), incumbent 8 -> 8
+    +70 evaluations, 70 BO iterations over all 42 parameters (GP train 251, tr_continued=True)
+    incumbent now eval 300 (full_bo)  8/9  mean=0.002459417
+    Full BO resets=0  one_dataset=True  observations=321
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=regroup  proposed=['comp+filt+pga1', 'lna', 'pga2']
+    reason: Comp and filt both improve the failing atten_filt spec; adding pga1 leverages its strong positive interaction after them to offset other degradations.
+    next partition ['comp+filt+pga1', 'lna', 'pga2']  valid=True  total_dim=42
+
+==============================================================================
+### ROUND 5   partition ['comp+filt+pga1', 'lna', 'pga2']
+  x_t = Full BO eval 300 (full_bo)  8/9  mean=0.002459417   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={comp+filt+pga1: 26, lna: 8, pga2: 8}  total=42/42
+    comp+filt+pga1       internal=['filt->comp[out_pp]']  in=['out_pp', 'out_pp']  out=['out_pp']
+    lna                  internal=[]  in=[]  out=['out_pp']
+    pga2                 internal=[]  in=['out_pp']  out=['out_pp']
+
+=== STAGE 2  coalition-aware evaluators (boundary {"out_pp": 0.755823})
+    comp+filt+pga1       mode=per_block_with_internal_injection  internal=['filt->comp[out_pp]']
+    lna                  mode=single_block
+    pga2                 mode=single_block
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 5.1s  parsed=yes
+    comp+filt+pga1       active=['filt.attenuation']
+    lna                  active=['lna.gain']
+    pga2                 active=['pga2.swing']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['comp', 'filt', 'lna', 'pga1', 'pga2'])
+  LLM gpt-oss:120b 4.2s  parsed=yes
+    comp+filt+pga1         capability ['atten_filt_dB_min', 't_decision_ns_max', 'vmargin_V_min']
+        proposed  ['atten_filt_dB_min']
+        validated ['atten_filt_dB_min']
+        responsibility atten_filt_dB_min    [DIRECT] {'owners': ['filt']}
+        respo condition atten_filt_dB_min    min 24.0  <- filt.atten_dB (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition t_decision_ns_max    max 0.03  <- comp.t_decision_ns (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition vmargin_V_min        min 0.4  <- comp.vmargin_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['t_decision_ns_max', 'vmargin_V_min']
+    lna                    capability ['noise_lna_uV_max']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition noise_lna_uV_max     max 32.0  <- lna.noise_uV (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['noise_lna_uV_max']
+    pga2                   capability ['swing_pga2_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition swing_pga2_V_min     min 0.95  <- pga2.swing_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['swing_pga2_V_min']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- out_pp: comp+filt+pga1 -> pga2
+      sim_001 baseline out_pp=0.2808369
+      local-work cap reached; stopping producer probes
+      observed_capability = [0.280837, 0.280837] from ['sim_001']
+      consumer pga2 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.2808369 high=0.2808369  gap=None  constrainable=False
+  --- out_pp: lna -> comp+filt+pga1
+      sim_002 baseline out_pp=0.6515788
+      local-work cap reached; stopping producer probes
+      observed_capability = [0.651579, 0.651579] from ['sim_002']
+      consumer pga1 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.6515788 high=0.6515788  gap=None  constrainable=False
+  --- out_pp: pga2 -> comp+filt+pga1
+      sim_003 baseline out_pp=0.9633411
+      local-work cap reached; stopping producer probes
+      observed_capability = [0.963341, 0.963341] from ['sim_003']
+      consumer filt has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.9633411 high=0.9633411  gap=None  constrainable=False
+  3 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 11.5s  parsed=True
+    comp+filt+pga1         RUN  [coordinator]  Current repair opportunity: the only failing system spec is filter attenuation; this coalition controls filt.a
+        cited: ['atten_filt_dB_min', 'filt.attenuation']
+    lna                    SKIP [coordinator]  The previous intervention moved no parameters and did not improve the system; the context and active metric ar
+        cited: ['UNRESOLVED', 'V_standalone', 'lna.gain', 'n_params_changed', 'no parameter']
+    pga2                   SKIP [coordinator]  The previous run produced no parameter changes and did not affect any failing spec; with unchanged context the
+        cited: ['UNRESOLVED', 'V_standalone', 'n_params_changed', 'no parameter', 'pga2.swing', 'unchanged context']
+  RUN ['comp+filt+pga1']   SKIP ['lna', 'pga2']   planned 35.202 AES, skipped 14.555 AES
+
+=== STAGE 5  Local BO for EVERY coalition  (SKIP: ['lna', 'pga2'])
+    comp+filt+pga1       dim=26  J_local 0.0583992 -> 0.0583992  changed=0  init 0p/0g  NOT_OPTIMIZED improved=False  AES 2.183 of 19.647 planned local
+        term {"metric": "atten_filt_dB_min", "value": 21.351509, "term": 0.05839918138115316, "use": "constraint", "recomputed": false}
+        term {"metric": "t_decision_ns_max", "value": 0.02, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "vmargin_V_min", "value": 0.5123936, "term": 0.0, "use": "constraint", "recomputed": false}
+    lna                  SKIP -- 0 simulations (7.273 AES not spent): The previous intervention moved no parameters and did not improve the system; the context 
+    pga2                 SKIP -- 0 simulations (7.282 AES not spent): The previous run produced no parameter changes and did not affect any failing spec; with u
+  local search dimensions sum = 26 / 42  (2 coalition(s) SKIPped, so the searched dimensions are deliberately below the partition total)
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    V_standalone(comp+filt+pga1      ) = +0   8/9 mean=0.002459417 cache_hit=True  eval 321  patch 256ae8756916 vs x_t 256ae8756916 (0 params differ)  AES 0.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 8/9 mean=0.002459417  V=+0  improved=False
+    comp+filt+pga1         diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+  experience ledger: {'local_samples': 140, 'intervention_history': 15, 'interface_history': 15, 'coordinator_history': 4, 'interactions': 3, 'sign_flips': 0}
+
+  SKIP accounting: planned 35.202 AES, actual local+patch 2.183 AES, skipped 14.555 AES -> 14.555 AES returned to the Full BO segment
+
+=== STAGE 7  persistent 54-D Full BO segment
+    segment budget 70 + 14.555 returned = 41.372 AES (same optimizer, same dataset, no reset)
+    [fullBO] eval=324 AES=460.6 n_met=8/9 mean=0.002273 worst=0.020458 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=325 AES=461.6 n_met=8/9 mean=0.004039 worst=0.036352 cons=0 feas=None incumbent=8/9
+    [fullBO] eval=340 AES=476.6 n_met=8/9 mean=0.001982 worst=0.017838 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=342 AES=478.6 n_met=8/9 mean=0.001635 worst=0.014719 cons=0 feas=None incumbent=8/9 *IMPROVED*
+    [fullBO] eval=350 AES=486.6 n_met=7/9 mean=0.002947 worst=0.015298 cons=0 feas=None incumbent=8/9
+    [fullBO] segment 'coop_r5': +41 evals (GP train 322, gp iters 41), incumbent 8 -> 8
+    +41 evaluations, 41 BO iterations over all 42 parameters (GP train 322, tr_continued=True)
+    incumbent now eval 347 (full_bo)  8/9  mean=0.001635412
+    Full BO resets=0  one_dataset=True  observations=363
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=split  proposed=['comp+filt+lna', 'pga1+pga2']
+    reason: Combine comp+filt with lna to keep the atten_filt improvement while adding lna's positive credit; group pga1 and pga2 to explore their pending interfa
+    next partition ['comp+filt+lna', 'pga1+pga2']  valid=True  total_dim=42
+
+==============================================================================
+### ROUND 6   partition ['comp+filt+lna', 'pga1+pga2']
+  x_t = Full BO eval 347 (full_bo)  8/9  mean=0.001635412   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={comp+filt+lna: 26, pga1+pga2: 16}  total=42/42
+    comp+filt+lna        internal=['filt->comp[out_pp]']  in=['out_pp']  out=['out_pp']
+    pga1+pga2            internal=['pga1->pga2[out_pp]']  in=['out_pp']  out=['out_pp']
+
+=== STAGE 2  coalition-aware evaluators (boundary {"out_pp": 0.758893})
+    comp+filt+lna        mode=per_block_with_internal_injection  internal=['filt->comp[out_pp]']
+    pga1+pga2            mode=per_block_with_internal_injection  internal=['pga1->pga2[out_pp]']
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 6.2s  parsed=yes
+    comp+filt+lna        active=['filt.bandwidth']
+    pga1+pga2            active=['pga1.gain']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['comp', 'filt', 'lna', 'pga1', 'pga2'])
+  LLM gpt-oss:120b 3.3s  parsed=yes
+    comp+filt+lna          capability ['atten_filt_dB_min', 'noise_lna_uV_max', 't_decision_ns_max', 'vmargin_V_min']
+        proposed  ['atten_filt_dB_min']
+        validated ['atten_filt_dB_min']
+        responsibility atten_filt_dB_min    [DIRECT] {'owners': ['filt']}
+        respo condition atten_filt_dB_min    min 24.0  <- filt.atten_dB (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition t_decision_ns_max    max 0.03  <- comp.t_decision_ns (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition vmargin_V_min        min 0.4  <- comp.vmargin_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guard condition noise_lna_uV_max     max 32.0  <- lna.noise_uV (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['t_decision_ns_max', 'vmargin_V_min', 'noise_lna_uV_max']
+    pga1+pga2              capability ['swing_pga2_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition swing_pga2_V_min     min 0.95  <- pga2.swing_V (identity, rel_err None, GRADED_AT_RUNTIME)
+        guards (all capability) ['swing_pga2_V_min']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- out_pp: comp+filt+lna -> pga1+pga2
+      sim_001 baseline out_pp=0.6454119
+      local-work cap reached; stopping producer probes
+      observed_capability = [0.645412, 0.645412] from ['sim_001']
+      consumer pga1 has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.6454119 high=0.6454119  gap=None  constrainable=False
+  --- out_pp: pga1+pga2 -> comp+filt+lna
+      sim_002 baseline out_pp=0.9582782
+      local-work cap reached; stopping producer probes
+      observed_capability = [0.958278, 0.958278] from ['sim_002']
+      consumer filt has no injection parameter for out_pp: OBSERVATION_ONLY, consumer side not characterised (no numeric contract is possible)
+      ROUND 1 PENDING_CAPABILITY  low=0.9582782 high=0.9582782  gap=None  constrainable=False
+  2 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 8.8s  parsed=True
+    comp+filt+lna          RUN  [coordinator]  Positive history (A) and the fact that this is a new coalition (E) provide sufficient justification to run a L
+        cited: ['POSITIVE', 'V_standalone']
+    pga1+pga2              RUN  [coordinator]  Although no direct failing spec ties to the active metric, the coalition has a positive history (A) and is a n
+        cited: ['POSITIVE', 'V_standalone']
+  RUN ['comp+filt+lna', 'pga1+pga2']   SKIP (none)   planned 34.202 AES, skipped 0.000 AES
+
+=== STAGE 5  Local BO for EVERY coalition
+    comp+filt+lna        dim=26  J_local 0.055834 -> 0.055834  changed=0  init 0p/0g  NOT_OPTIMIZED improved=False  AES 2.175 of 19.575 planned local
+        term {"metric": "atten_filt_dB_min", "value": 21.46169, "term": 0.05583404400496328, "use": "constraint", "recomputed": false}
+        term {"metric": "t_decision_ns_max", "value": 0.019, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "vmargin_V_min", "value": 0.5377362, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "noise_lna_uV_max", "value": 29.1433384, "term": 0.0, "use": "constraint", "recomputed": false}
+    pga1+pga2            dim=16  J_local 0.039258 -> 0.039258  changed=0  init 0p/0g  NOT_OPTIMIZED improved=False  AES 1.403 of 12.627 planned local
+        term {"metric": "swing_pga2_V_min", "value": 0.958278159, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "pga1.gain", "value": 24.47252, "term": 0.039257992534700144, "use": "performance_objective", "recomputed": false}
+  local search dimensions sum = 42 / 42
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    V_standalone(comp+filt+lna       ) = +0   8/9 mean=0.001635412 cache_hit=True  eval 363  patch 3d38f16fcd72 vs x_t 3d38f16fcd72 (0 params differ)  AES 0.000
+    V_standalone(pga1+pga2           ) = +0   8/9 mean=0.001635412 cache_hit=True  eval 364  patch 3d38f16fcd72 vs x_t 3d38f16fcd72 (0 params differ)  AES 0.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 8/9 mean=0.001635412  V=+0  improved=False
+    comp+filt+lna          diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+    pga1+pga2              diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+  experience ledger: {'local_samples': 145, 'intervention_history': 17, 'interface_history': 17, 'coordinator_history': 5, 'interactions': 3, 'sign_flips': 0}
+
+=== STAGE 7  persistent 54-D Full BO segment
+    skipped: only 0.000 AES of segment room left
+    incumbent now eval 347 (full_bo)  8/9  mean=0.001635412
+    Full BO resets=0  one_dataset=True  observations=365
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=split  proposed=['comp+filt+lna', 'pga1', 'pga2']
+    reason: pga1 showed strong positive synergy when combined with comp+filt+lna, while pga2 repeatedly yields non‑positive standalone credit; separating them let
+    next partition ['comp+filt+lna', 'pga1', 'pga2']  valid=True  total_dim=42

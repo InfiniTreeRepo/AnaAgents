@@ -1,0 +1,188 @@
+* silicon-vlsi self-biased current-mirror BGR (Sky130 LVT) - PPAAS testbench
+* (TT corner, 27 C, VDD=1.8 V).  Derived from
+*   github.com/silicon-vlsi/BGR_DESIGN_SKY130nm/prelayout/bgr_lvt_rpolyh_3p40.sp
+* See ./NOTICE for upstream attribution and license note.
+*
+* This deck runs .op first (so the BGR finds its DC bias point), THEN
+* a stepped-VDD transient that exercises startup (VDD ramp 0 -> 1.8 V)
+* and line-reg (VDD step 1.62 V <-> 1.98 V at 1.8 V +/-10%).  Single
+* meas.csv row holds five specs in (idx,val) wrdata format, parsed by
+* CircuitClass `bgr_sv` branch (columns 1, 3, 5, 7, 9).
+*
+* Output spec order in meas.csv:
+*   col 1: vref      (V)   steady-state V(vref) at VDD=1.8 V, T=27 C
+*   col 3: iq        (A)   |i(VDD)| avg, same window
+*   col 5: tstartup  (s)   time V(vref) crosses 0.95 * vref_steady
+*   col 7: line_reg  (V)   |Vref @ 1.62 V VDD - Vref @ 1.98 V VDD|
+*   col 9: vref_dev  (V)   |vref_steady - 1.08 V|
+
+.lib "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice" tt
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1u
+
+* ---------------- sizable PPAAS parameters (11 total) ----------
+* All W/L in micrometers via .option scale=1u.
+* Bounds set 1/3..3x upstream nominal at the YAML level.
+.param W_MP_CORE=5
+.param L_MP_CORE=2
+.param W_MN_CORE=5
+.param L_MN_CORE=1
+.param W_MP_SU=5
+.param L_MP_SU=2
+.param L_MN_SU=7
+.param L_R1=7.8
+.param L_R2=7.8
+.param M_MP_CORE=4
+.param M_MN_CORE=8
+
+* ---------------- fixed parameters --------------------------------
+.param vddh=1.8
+.param vddlo=1.62
+.param vddhi=1.98
+
+* ---------------- BGR core subcircuit ------------------------------
+* Ports: vdd vss vref
+.subckt bgr_sv vdd vss vref
+* ---- mosfet definitions: self-biased current mirror + output branch
+xmp1 net1 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_CORE w=W_MP_CORE m=M_MP_CORE
+xmp2 net2 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_CORE w=W_MP_CORE m=M_MP_CORE
+xmp3 net3 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_CORE w=W_MP_CORE m=M_MP_CORE
+xmn1 net1 net1 q1   vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_CORE w=W_MN_CORE m=M_MN_CORE
+xmn2 net2 net1 q2   vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_CORE w=W_MN_CORE m=M_MN_CORE
+
+* ---- start-up circuit
+xmp4 net4 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_SU w=W_MP_SU m=1
+xmp5 net5 net2 net4 vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_SU w=W_MP_SU m=1
+xmp6 net7 net6 net2 vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_SU w=W_MP_SU m=2
+xmn3 net6 net6 net8 vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_SU w=1 m=1
+xmn4 net8 net8 vss  vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_SU w=1 m=1
+
+* ---- BJT diode array (3-pin C/B/E pnp_05v5_W3p40L3p40)
+xqp1 vss vss qp1 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=1
+xqp2 vss vss qp2 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=8
+xqp3 vss vss qp3 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=1
+
+* ---- resistor R1 (PTAT-setting): 4 sticks of res_high_po_1p41
+xra1 ra1 na1 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+xra2 na1 na2 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+xra3 na2 qp2 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+xra4 na2 qp2 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+
+* ---- resistor R2 (CTAT/PTAT mix): 18 sticks of res_high_po_1p41
+xrb1  vref nb1  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb2  nb1  nb2  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb3  nb2  nb3  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb4  nb3  nb4  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb5  nb4  nb5  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb6  nb5  nb6  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb7  nb6  nb7  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb8  nb7  nb8  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb9  nb8  nb9  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb10 nb9  nb10 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb11 nb10 nb11 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb12 nb11 nb12 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb13 nb12 nb13 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb14 nb13 nb14 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb15 nb14 nb15 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb16 nb15 nb16 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb17 nb16 qp3  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb18 nb16 qp3  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+
+* ---- 0-V probes (current measurement; kept from upstream for parity)
+vid1 q1  qp1 dc 0
+vid2 q2  ra1 dc 0
+vid3 net3 vref dc 0
+vid4 net7 net1 dc 0
+vid5 net5 net6 dc 0
+.ends bgr_sv
+
+* =============================== TESTBENCH ===========================
+* PWL VDD: idle 0 V, ramp 0 -> 1.8 V over 200 us, hold 1.8 V until 3 ms,
+* step to 1.62 V at 3.05 ms, hold to 4 ms, step to 1.98 V at 4.05 ms,
+* hold to 5 ms.
+VDD vdd 0 PWL(0 0 50u 0 250u {vddh} 3000u {vddh} 3050u {vddlo} 4000u {vddlo} 4050u {vddhi} 5000u {vddhi})
+
+Xbgr vdd 0 vref bgr_sv
+
+* High-impedance load preserves open-circuit Vref reading.
+Rload vref 0 100Meg
+
+* ============================== analyses =============================
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+
+.options reltol=1e-4 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl2=500 itl4=500
+
+* --- DC operating-point pass first.  This is what the prior bgr_avsdbgp
+*     attempt skipped: a `tran ... uic` on a self-biased circuit leaves
+*     nodes at 0 V and the BGR never bites.  Doing .op first lets ngspice
+*     find the BGR's nonzero bias point so we can verify the BGR is biased
+*     before the transient.  Then we force initial-condition V(vref)=0 on
+*     the transient so we can measure a real startup time from 0 V.
+op
+let vref_op = abs(v(vref))
+
+* --- Transient (uic forces I.C. = 0): VDD ramps + steps as defined above.
+*     We pass uic here ONLY so V(vref) starts at 0 V for tstartup; the
+*     transient drives every node with VDD itself, so the BGR comes up
+*     naturally via the explicit start-up circuit (xmp4..xmn4) and the
+*     PWL VDD ramp.  This is fundamentally different from the prior
+*     bgr_avsdbgp attempt where there was NO start-up circuit and uic
+*     left everything at 0 V forever.
+tran 5u 5000u uic
+
+* --- Steady-state Vref @ vddh = 1.8 V (avg 2.5 .. 3.0 ms)
+meas tran vref_steady avg v(vref) from=2500u to=3000u
+* --- Quiescent supply current (same window; abs() removes sign)
+meas tran iq_avg avg i(vdd) from=2500u to=3000u
+* --- Startup: 95 % of vref_steady, search from t=50u (start of VDD ramp).
+*     With explicit start-up circuit (xmp4..xmn4) the BGR comes up during
+*     the 50..250 us ramp, so startup is typically < 300 us.  Searching
+*     from td=50u catches the rising-edge crossing reliably regardless of
+*     how fast startup actually is.
+let vref_thr = 0.95 * abs(vref_steady)
+meas tran tstartup_raw when v(vref)=vref_thr cross=1 td=50u
+* --- Line-reg: Vref @ vddlo (1.62 V) vs Vref @ vddhi (1.98 V)
+meas tran vref_at_lo avg v(vref) from=3500u to=4000u
+meas tran vref_at_hi avg v(vref) from=4500u to=5000u
+
+* --- Penalty defaults: keep PPAAS reward finite on .meas failures.
+let vref_pen    = 0.0
+let iq_pen      = 1e-3
+let tstart_pen  = 5e-3
+let linereg_pen = 1.0
+let vrefdev_pen = 1.0
+
+let vref_pen    = abs(vref_steady)
+let iq_pen      = abs(iq_avg)
+* 1.08 V (not 1.2 V) is the upstream-measured self-biased CM LVT BGR nominal
+* (verified by an unmodified-upstream simulation: see NOTICE).  vref_dev is
+* the deviation from that empirical nominal; PPAAS rewards Vref-stability,
+* not chasing 1.2 V (which this LVT topology cannot reach).
+let vrefdev_pen = abs(vref_steady - 1.08)
+let linereg_pen = abs(vref_at_hi - vref_at_lo)
+if length(tstartup_raw) gt 0
+  let tstart_pen = tstartup_raw
+end
+
+* --- Pack five scalars into length-1 vectors and wrdata them.  Same
+*     output schema as the prior bgr_avsdbgp branch (CircuitClass.bgr_sv
+*     consumes columns 1, 3, 5, 7, 9).
+let _v_vref    = vector(1)
+let _v_iq      = vector(1)
+let _v_tstart  = vector(1)
+let _v_linereg = vector(1)
+let _v_vrefdev = vector(1)
+let _v_vref[0]    = vref_pen
+let _v_iq[0]      = iq_pen
+let _v_tstart[0]  = tstart_pen
+let _v_linereg[0] = linereg_pen
+let _v_vrefdev[0] = vrefdev_pen
+wrdata meas.csv _v_vref _v_iq _v_tstart _v_linereg _v_vrefdev
+
+.endc
+.end

@@ -1,0 +1,107 @@
+* BLOCK-ALONE COMPARATOR/slicer testbench (AnaAgents stage-1, afe_chain).  qcomp and
+* the capacitive-divider input network are VERBATIM from ../afe_chain_tt.cir.
+* Upstream (FILTER output) is idealized as an ideal driver that reproduces the
+* composed chain output: it sits at the ~0.85 V self-bias level and steps to the
+* ~1.79 V saturated rail, so the divider presents the SAME ~27 mV overdrive at
+* the comparator input that the saturated chain does.  The clock edge fires
+* after the overdrive is established, exactly as in the composed deck.
+*
+* Measured COMPARATOR-OWNED sub-specs (meas.csv columns 1,3,5):
+*   col 1: t_decision_ns  clk edge -> |bp-bn| >= 0.2 V                  [ns]
+*   col 3: vmargin_V      peak |bp-bn| the regeneration develops        [V]
+*   col 5: pavg_uW        comparator quiescent supply power (~0, dynamic)[uW]
+*
+* All W/L in bare micrometers (sky130 lib applies scale=1u).  Caps in farads.
+
+.lib "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice" tt
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+
+.param wp_load_c=4
+.param wn_diff_c=8
+.param wn_tail_c=4
+.param l_diff_c=0.15
+.param l_load_c=0.15
+.param m_diff_c=4
+.param rf_comp=100e6
+.param cc_comp=2p
+.param vddh=1.8
+.param vcm=0.9
+.param cd_comp=68p
+.param obase=0.85     ; idealized chain-output self-bias level
+.param osat=1.79      ; idealized chain-output saturated rail
+
+.subckt qcomp vdd vss clk inp inn bp bn
+XM1 bn  clk vdd vdd sky130_fd_pr__pfet_01v8 l=l_load_c w=wp_load_c m=2
+XM2 bp  clk vdd vdd sky130_fd_pr__pfet_01v8 l=l_load_c w=wp_load_c m=2
+XM3 bn  inp net1 vss sky130_fd_pr__nfet_01v8_lvt l=l_diff_c w=wn_diff_c m=m_diff_c
+XM4 bp  inn net1 vss sky130_fd_pr__nfet_01v8_lvt l=l_diff_c w=wn_diff_c m=m_diff_c
+XM5 net1 clk vss vss sky130_fd_pr__nfet_01v8 l=l_diff_c w=wn_tail_c m=4
+XM6 bn  bp  vdd vdd sky130_fd_pr__pfet_01v8 l=l_load_c w=wp_load_c m=1
+XM7 bp  bn  vdd vdd sky130_fd_pr__pfet_01v8 l=l_load_c w=wp_load_c m=1
+.ends qcomp
+
+VDD vdd 0 dc {vddh}
+Vcm vcm 0 dc {vcm}
+* idealized saturated chain output: self-bias then step to the rail at 0.5 us
+Vodrv outd 0 dc {obase} PWL(0 {obase} 0.5u {obase} 0.5001u {osat})
+Cc5 outd cin {cc_comp}
+Cd5 cin vcm {cd_comp}
+Rf5 cin vcm {rf_comp}
+Vclk clk 0 PWL(0 0 2u 0 '2u+100p' {vddh})
+Xq  vdd 0 clk cin vcm bp bn qcomp
+Cbp bp 0 5f
+Cbn bn 0 5f
+Bdiff vdiff 0 V=v(bp)-v(bn)
+
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+.options reltol=1e-4 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl4=500
+
+tran 100p 2.1u
+* ---- _IFACE (inert): interface observables for the fidelity
+* check. Same physical definitions as the assembled deck --
+* pp = PP v(node) over the large-signal window, cm = avg v(node)
+* over the quiescent window. They are extra meas.csv columns
+* only: no element, source or existing measurement is touched, so
+* this deck's own scored metrics are unchanged.
+meas tran ifin PP v(cin) from=0.5u to=2u
+meas tran ifcmin avg v(cin) from=0.2u to=0.45u
+
+let absvd = abs(v(vdiff))
+let t_decision_ns = 30
+meas tran t_clk_edge when v(clk)=0.9 rise=1 from=1.9u to=2.1u
+meas tran t_dec_pos when v(vdiff)= 0.2 rise=1 from=2u to=2.03u
+meas tran t_dec_neg when v(vdiff)=-0.2 fall=1 from=2u to=2.03u
+let tdec_s = 30n
+if length(t_dec_pos) gt 0
+  let tdec_s = t_dec_pos - t_clk_edge
+end
+if length(t_dec_neg) gt 0
+  let cand = t_dec_neg - t_clk_edge
+  if cand lt tdec_s
+    let tdec_s = cand
+  end
+end
+let t_decision_ns = tdec_s * 1e9
+let vmargin_v = 0.0
+meas tran vmargin_v max absvd from=2u to=2.03u
+meas tran iavg avg i(VDD) from=0.1u to=0.4u
+let pavg_uw = abs(iavg) * 1.8 * 1e6
+
+let _v_t = vector(1)
+let _v_m = vector(1)
+let _v_p = vector(1)
+let _v_t[0] = t_decision_ns
+let _v_m[0] = vmargin_v
+let _v_p[0] = pavg_uw
+let _v_ifin = vector(1)
+let _v_ifcmin = vector(1)
+let _v_ifin[0] = tran1.ifin
+let _v_ifcmin[0] = tran1.ifcmin
+wrdata meas.csv _v_t _v_m _v_p _v_ifin _v_ifcmin
+.endc
+.end

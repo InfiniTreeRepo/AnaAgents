@@ -1,0 +1,115 @@
+silicon-vlsi BGR_DESIGN_SKY130nm — PPAAS L1 benchmark (BGR sub-block)
+======================================================================
+
+This subdirectory contains derivative work based on
+  https://github.com/silicon-vlsi/BGR_DESIGN_SKY130nm
+  Primary author: Subham Rath (49194847+SubhamRath@users.noreply.github.com)
+  PDK:     SKY130A (open-source)
+  Topology: Self-biased current-mirror BGR with PNP BJT diode array,
+            poly-resistor PTAT/CTAT ladder, and explicit NFET-stack start-up
+            circuit. Self-biased CM avoids the opamp-stability concerns of
+            Brokaw topologies (no compensation cap needed).
+
+LICENSE NOTE
+------------
+The upstream repository does NOT declare an explicit license in either a
+LICENSE file or its README at the cloned HEAD (commit 5470c4f, "Update
+README.md", Subham Rath). The repository content is a Sky130 design tutorial
+referencing the public Skywater PDK. Because no explicit license is declared
+upstream, we treat this as a research-use derivative work, attribute upstream
+fully (this NOTICE), and document the resulting status here. If strict
+SPDX-tagged Apache 2.0 / BSD / MIT / CC0 licensing is required for the paper
+artifact, the recommended fallback is the Weiser bandgap inside
+benchmarks_upstream/sky130_cw_ip/xschem/bandgap/ (efabless,
+explicitly Apache 2.0).
+
+Files in this directory
+-----------------------
+  NOTICE                                  This file.
+  bgr_silicon_vlsi.original.sp            Verbatim copy of the upstream prelayout
+                                          netlist (prelayout/bgr_lvt_rpolyh_3p40.sp).
+  bgr_silicon_vlsi_tt_1.8_27.cir          TT corner, 27 C, VDD=1.8 V testbench.
+                                          Single deck with .op + transient.
+                                          .op runs first (finds DC bias point)
+                                          THEN transient with VDD step PWL
+                                          exercises startup and line-reg.
+                                          Writes a 5-spec meas.csv via wrdata.
+
+Topology (self-biased current-mirror BGR)
+------------------------------------------
+- Branches: 3 PFET-mirrored current paths (~10 uA each) sourced from VDD.
+  - Branch-1 ("left"): xmp1 -> xmn1 -> R-stack -> xqp1 (PNP, m=1)
+  - Branch-2 ("right"): xmp2 -> xmn2 -> R1 (4 sticks parallel/series, 5 kohm) -> xqp2 (PNP, m=8)
+  - Branch-3 ("vref"): xmp3 -> R2 (18 sticks, ~33 kohm) -> xqp3 (PNP, m=1)
+- Self-biased CM: xmn1/xmn2 mirror enforces equal-Vbe to set 10 uA per branch
+  via R1 = Vt*ln(8)/I.
+- Start-up: xmp4/xmp5/xmp6 + xmn3/xmn4 — long-L NFET stack pulls vref-stack
+  away from the 0-V degenerate operating point at power-up; folded back by
+  xmp4-mp5 once net2 is biased.
+- All devices are sky130 LVT (1.8 V): nfet_01v8_lvt, pfet_01v8_lvt.
+- PNP BJTs: sky130_fd_pr__pnp_05v5_W3p40L3p40 (3-pin C/B/E; emitter ratio
+  Q2/Q1 = 8/1 sets PTAT slope).
+- Resistors: sky130_fd_pr__res_high_po_1p41 (high-poly, w=1.41 um, 2 kohm/stick).
+
+Sizable parameters exposed (11 PPAAS dimensions = 4 W/L pairs + 1 startup
+W/L pair + 1 nfet-pair W/L + 1 startup-diode L + 2 resistor lengths):
+  W_MP_CORE,  L_MP_CORE     PFET supply mirror trio (xmp1/xmp2/xmp3)   [matched]
+  W_MN_CORE,  L_MN_CORE     NFET self-biased mirror pair (xmn1/xmn2)   [matched]
+  W_MP_SU,    L_MP_SU       PFET startup pair (xmp4/xmp5/xmp6)         [matched]
+  L_MN_SU                   NFET startup diode chain length (xmn3/xmn4) [W fixed at 1u]
+  L_R1                      PTAT resistor R1 per-stick length (4 sticks in netlist)
+  L_R2                      CTAT resistor R2 per-stick length (18 sticks in netlist)
+  M_MP_CORE                 PFET mirror multiplier (sets branch current scale)
+
+Why these and not more
+----------------------
+The prior attempt (bgr_avsdbgp/ from vsdip) exposed 16 dimensions and failed
+calibration at >90% Vref-deviation. Per the task brief, we deliberately
+target 8-12 params here. Multiplier sweeps the current scale; resistor
+lengths sweep R1 and R2 absolute values (Vref ~= V_BE3 + (R2/R1)*Vt*ln(8)).
+BJT m-ratio is fixed at 8 (topology choice). Start-up devices have one
+limited param (L_MN_SU) — width is fixed at 1 um to keep them weak.
+
+Specs measured (CircuitClass `bgr_sv` branch parses these from meas.csv
+columns 1, 3, 5, 7, 9; same single-row wrdata format as the prior bgr branch
+for code reuse):
+  1. vref      [V]   steady-state V(vref) averaged 2.5-3.0 ms at VDD=1.8 V
+  2. iq        [A]   |i(VDD)| averaged 2.5-3.0 ms (PFET branches only)
+  3. tstartup  [s]   time for V(vref) to cross 95% of vref @ TT, T=27 C, VDD=1.8 V
+  4. line_reg  [V]   |Vref @ vddlo=1.62V - Vref @ vddhi=1.98V|  (1.8 V +/-10%)
+  5. vref_dev  [V]   |vref - 1.08 V|  (bandgap target deviation; 1.08 V is the
+                     upstream-measured nominal, NOT 1.2 V — the self-biased CM
+                     LVT BGR settles at ~1.08 V, not the textbook 1.2 V silicon
+                     bandgap. Measured nominal Vref @ 1.8 V VDD = 1.0833 V.)
+
+CircuitClass rescales these into friendlier YAML units:
+  iq_uA_max       = iq    * 1e6    (microamps)
+  line_reg_mV_max = line_reg * 1e3 (millivolts)
+  tstartup_ms_max = tstartup * 1e3 (milliseconds)
+  vref_dev_max    = vref_dev * 1e3 (millivolts)
+
+Modifications relative to upstream
+----------------------------------
+1. Hard-coded device W/L replaced with .param declarations PPAAS rewrites.
+2. Upstream `.lib /home/srath22/.../sky130.lib.spice tt` replaced with the
+   in-tree SKY130A absolute path.
+3. Redundant `.include .../sky130_fd_pr__model__pnp.model.spice` removed
+   (PNP is already in the .lib tt include chain).
+4. PNP device lines fixed: upstream wrote 4 positional args
+   (gnd gnd qp1 vdd) but the sky130 pnp subckt is 3-pin (C/B/E). The 4th
+   was a stray substrate reference; ngspice silently accepted it. We
+   trimmed to 3 pins for correctness.
+5. Upstream `vsup vdd gnd dc 2` set VDD=2 V (above the 1.8 V LVT spec).
+   We changed to 1.8 V nominal as the design target documented in the
+   README ("Supply voltage = 1.8V").
+6. Added .op before transient so ngspice finds the DC bias point first
+   (the prior bgr_avsdbgp/ attempt relied on `tran ... uic` which left
+   the BGR in its degenerate 0-V state for the entire transient).
+7. Stepped VDD PWL waveform inside the transient gives startup + line-reg
+   in one analysis (same scheme as bgr_avsdbgp/).
+8. Resistor banks left at 4 sticks (R1) and 18 sticks (R2) per upstream;
+   each stick's `l` is parameterized so PPAAS can sweep total resistance.
+9. Branch-current scale exposed via M_MP_CORE multiplier on xmp1/xmp2/xmp3.
+   Upstream fixes m=4; we let PPAAS sweep this 1..8.
+10. PNP devices kept at fixed sizes (W3p40L3p40 emitter, m=1 vs m=8 ratio)
+    — the m=8 ratio is the topology's PTAT slope-setting choice.

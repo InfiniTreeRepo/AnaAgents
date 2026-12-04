@@ -1,0 +1,64 @@
+L1 BGR + LDO cascade — PPAAS multi-block benchmark
+======================================================================
+
+This subdirectory contains derivative work composed of TWO upstream sources:
+
+1. BGR sub-block: silicon-vlsi/BGR_DESIGN_SKY130nm
+   - See ../bgr_silicon_vlsi/NOTICE for upstream attribution + license note.
+   - Self-biased CM LVT BGR @ Sky130 1.8 V.
+
+2. LDO sub-block: PPAAS upstream (ldo_cont_sky130_tt_2.0_27.cir)
+   - Continuous LDO design from the PPAAS reference release.  PPAAS is the
+     vendored optimizer in this repo; the LDO subckts (`diff_pair`, `ldo`)
+     are copied verbatim from upstream `eval_engines/ngspice/ngspice_inputs/
+     netlist/ldo_cont_sky130_tt_2.0_27.cir` (no functional changes).
+
+LICENSE NOTE
+------------
+- silicon-vlsi BGR: no explicit upstream license declared at clone HEAD; we
+  treat the BGR sub-block as a research-use derivative work with full
+  attribution.  If strict SPDX licensing is required, the recommended
+  fallback BGR is the Weiser bandgap inside `benchmarks_upstream/sky130_cw_ip/
+  xschem/bandgap/` (efabless, explicitly Apache 2.0).
+- PPAAS LDO: covered by the layout-aware/ vendor's PPAAS license (Apache 2.0
+  per the upstream PPAAS release).
+
+Files in this directory
+-----------------------
+  NOTICE                        This file.
+  bgr_ldo_cascade_tt.cir        TT corner, 27 C, VDD=1.8 V nominal.  Single
+                                deck that wires BGR.vref → LDO.Vref and
+                                measures four cascade-level specs in
+                                meas.csv (idx-val wrdata pairs, columns
+                                1/3/5/7).
+
+Cascade architecture
+--------------------
+- Single VDD source drives BOTH BGR and LDO, so the PSRR measurement
+  captures the full BGR-noise + LDO-rejection chain.
+- BGR's Vref output ("bgr_ref" net) is wired directly to the LDO's reference
+  input port (Vref in the ldo subckt).
+- LDO has unity-gain feedback at the top level (Vfb = Vreg via the x1
+  instance port mapping).  Compensation Rfb/Cfb stays inside the ldo subckt.
+- Vreg therefore tracks BGR's Vref nominal of ~1.083 V (not 1.8 V); the LDO
+  is regulating to BGR's value, not its own ldo_sky130.yaml default of 1.8 V.
+
+Specs measured (CircuitClass `bgr_ldo_cascade` branch parses these from
+meas.csv columns 1, 3, 5, 7):
+  1. line_reg_mV    |Vreg(VDD=1.62V) - Vreg(VDD=1.98V)|   [mV]
+  2. load_reg_mV    |Vreg(IL_min)     - Vreg(IL_max)|      [mV]
+  3. psrr_1kHz_lin  |Vreg/Vdd| at 1 kHz, linear ratio
+                    (CircuitClass converts to positive dB)
+  4. tstartup_ms    V(Vreg) -> 0.95*Vreg_steady from 0 V   [ms]
+
+Sanity numbers at upstream-nominal init_params (verified 2026-05-11):
+  Vref(BGR)      = 1.083 V       (matches BGR-only measurement)
+  Vreg(LDO out)  = 1.100 V       (regulated, tracks BGR Vref with small offset)
+  line_reg       = 60.0 mV       (over VDD = 1.62..1.98 V)
+  load_reg       = 24.2 mV       (over Iload = 10 uA .. 10 mA)
+  PSRR @ 1 kHz   = 16.2 dB       (positive; cascade including BGR noise)
+  tstartup       = 0.223 ms      (95% of Vreg_steady from 0 V VDD)
+
+The cascade YAML's target_specs windows are calibrated empirically from
+a 100-design random sweep (see experiments/results/
+bgr_ldo_cascade_spec_calibration_sweep.csv).

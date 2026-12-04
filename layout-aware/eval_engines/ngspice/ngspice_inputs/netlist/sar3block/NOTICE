@@ -1,0 +1,29 @@
+N=3 SAR-ADC sub-block cascade (sar3block_cascade_tt.cir)
+========================================================
+
+N=3 benchmark:
+a SAR ADC decomposed into three sized sub-blocks exercised in one composed
+ngspice transient (TT corner, 27 C, 1.8 V, Sky130A PDK).
+
+Sub-blocks
+----------
+1. Reference generator: self-biased complementary-diode divider (PMOS diode +
+   NFET diode), producing vref ~0.71 V.  Original AnaAgents composition.
+2. Capacitive DAC: binary-weighted (MSB cap + lumped sub-array) with
+   transmission-gate bottom-plate switches.  Original AnaAgents composition.
+3. Comparator: preamp + dynamic NOR-latch + output buffers.  Topology derived
+   verbatim from the iic-jku SKY130_SAR-ADC1 design (Apache License 2.0), the
+   same source as ../sar_adc1/preamp_comp_cascade_tt.cir.  See
+   ../sar_adc1/NOTICE and ../sar_adc1/LICENSE for the upstream attribution and
+   full license text.
+
+Device models are the Sky130A open PDK (corners/tt.spice + r+c typical
+includes), copyright Google / SkyWater, Apache License 2.0.
+
+Sized parameters (12): wp_ref_mirr, wn_ref_in, c_ref (refgen); c_unit, c_msb,
+wn_sw, wp_sw (CDAC); wp_pre_pre, wn_pre_diff, wn_pre_tail, wp_pre_load,
+wn_latch (comparator).
+
+Measured SAR-level specs (single meas.csv row, 6 metrics):
+t_decision_max, t_settle_max, vref_dev_max, dnl_residue_max,
+vmargin_diff_min, pavg_max.  Parsed by the CircuitClass `sar3block` branch.

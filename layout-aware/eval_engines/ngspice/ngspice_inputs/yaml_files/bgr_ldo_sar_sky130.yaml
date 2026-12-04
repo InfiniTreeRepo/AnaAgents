@@ -1,0 +1,230 @@
+# N=5 power-and-conversion chain (Sky130, TT, 27 C): BGR -> LDO -> SAR slice.
+# AnaAgents benchmark: the verified bgr_ldo
+# cascade and the verified sar3block slice fused into ONE system in which the
+# LDO output vreg (~1.1 V) is the SAR's ONLY supply rail and the source of its
+# conversion reference vref (regenerated from vreg by the self-biased divider).
+# Coupling between blocks is only through the vreg / vref rails (weakly
+# coupled -> decomposable), and the composed evaluation (4.2 ms regulation
+# transient + 130 ns 5 ps-resolution conversion burst + AC PSRR) is genuinely
+# more expensive than any single-block deck.
+#
+# Sources:
+#   - BGR + LDO sub-blocks: netlist/bgr_ldo_cascade/ (see its NOTICE)
+#   - SAR slice (refgen + CDAC + comparator): netlist/sar3block/ (see NOTICE)
+#   - fusion + newly exposed geometry DOFs: netlist/bgr_ldo_sar/ (NOTICE)
+#
+# Chain specs (CircuitClass `bgr_ldo_sar` branch, 11 metrics):
+#   regulation family (on the chain, SAR attached):
+#     line_reg_mV_max, load_reg_mV_max, psrr_1kHz_dB_min [positive dB],
+#     tstartup_ms_max, vreg_sar_dev_mV_max (rail droop/kick during the
+#     2-conversion SAR burst)
+#   conversion family (on the REAL regulated rail, not an ideal 1.8 V):
+#     vref_dev_max [V vs 0.5*vreg], dnl_residue_max [V], t_settle_max [s],
+#     t_decision_max [s], vmargin_diff_min [V], pavg_max [W, whole chain]
+#
+# Empirical nominal at init_params below (verified by direct ngspice run
+# 2026-07-02, wall ~20 s; bgr-only ~5.0 s, ldo-only ~4.6 s, sar3block ~2 s):
+#   line_reg = 60.0 mV      load_reg = 24.2 mV     psrr@1kHz = 16.2 dB
+#   tstartup = 0.223 ms     vreg_sar_dev = 0.298 mV
+#   vref_dev = 0.150 V      dnl_residue = 0.1055 V t_settle = 0.606 ns
+#   t_decision = 3.16 ns    vmargin = 1.101 V      pavg = 142.1 uW
+# (The regulation numbers reproduce bgr_ldo_cascade's published nominal
+# exactly; t_decision is ~56x slower than sar3block's 56 ps because the
+# comparator now runs at the ~1.1 V regulated rail instead of 1.8 V — that
+# rail-induced slowdown is precisely the cross-block coupling this benchmark
+# exists to expose.)
+#
+# Spec windows are calibrated from that nominal sim (easy edge = nominal
+# passes with slack ~2x; hard edge = meaningfully beyond nominal, ~2x tighter,
+# same (lo, hi) window convention as the other composed YAMLs).  Exception:
+# vmargin_diff_min is rail-limited (|bp-bn| rails at ~vreg), so like
+# sar3block's vmargin the hard edge sits just under the nominal rail (1.08 V):
+# it fails whenever regeneration is incomplete OR the chain regulates low.
+
+dsn_netlist: !!python/tuple ["eval_engines/ngspice/ngspice_inputs/netlist/bgr_ldo_sar/bgr_ldo_sar_tt.cir"]
+
+num_process: !!int 1
+simulator: 'ngspice'
+
+# 54 params: 13 BGR + 13 LDO + 5 refgen + 6 CDAC + 17 comparator.
+# 36 inherited from bgr_ldo_cascade_sky130.yaml + sar3block_sky130.yaml
+# (identical bounds), 18 newly exposed real device geometries that were
+# hard-coded in the source decks (marked NEW).  Lengths/widths in micrometers
+# (sky130 lib applies scale=1u), caps in farads, RFB in ohms, Vb in volts.
+params:
+  # ---- BLOCK 1: BGR (11 inherited + 2 NEW) ----
+  W_MP_CORE:   !!python/tuple [!!float 1.5,    !!float 15.0]
+  L_MP_CORE:   !!python/tuple [!!float 0.7,    !!float 6.0]
+  W_MN_CORE:   !!python/tuple [!!float 1.5,    !!float 15.0]
+  L_MN_CORE:   !!python/tuple [!!float 0.4,    !!float 3.0]
+  W_MP_SU:     !!python/tuple [!!float 1.5,    !!float 15.0]
+  L_MP_SU:     !!python/tuple [!!float 0.7,    !!float 6.0]
+  L_MN_SU:     !!python/tuple [!!float 2.0,    !!float 21.0]
+  L_R1:        !!python/tuple [!!float 6.0,    !!float 10.0]
+  L_R2:        !!python/tuple [!!float 6.0,    !!float 10.0]
+  M_MP_CORE:   !!python/tuple [!!float 1.0,    !!float 8.0]
+  M_MN_CORE:   !!python/tuple [!!float 2.0,    !!float 16.0]
+  W_MN_SU:     !!python/tuple [!!float 0.5,    !!float 4.0]   # NEW startup NMOS width
+  M_MP_SU:     !!python/tuple [!!float 1.0,    !!float 6.0]   # NEW startup PMOS multiplicity
+  # ---- BLOCK 2: LDO (13 inherited) ----
+  W_M1:  !!python/tuple [!!float 1.0,    !!float 100.0]
+  L_M1:  !!python/tuple [!!float 0.5,    !!float 2.0]
+  W_M3:  !!python/tuple [!!float 1.0,    !!float 100.0]
+  L_M3:  !!python/tuple [!!float 0.5,    !!float 2.0]
+  W_M5:  !!python/tuple [!!float 1.0,    !!float 100.0]
+  L_M5:  !!python/tuple [!!float 0.5,    !!float 2.0]
+  W_pass: !!python/tuple [!!float 10.0,  !!float 100.0]
+  L_pass: !!python/tuple [!!float 0.5,   !!float 1.0]
+  M_pass: !!python/tuple [!!float 100.0, !!float 2000.0]
+  Vb:    !!python/tuple [!!float 0.9,    !!float 1.4]
+  RFB:   !!python/tuple [!!float 400.0,  !!float 10.0e3]
+  CFB:   !!python/tuple [!!float 0.2e-12, !!float 10.0e-12]
+  CL:    !!python/tuple [!!float 20.0e-12, !!float 550.0e-12]
+  # ---- BLOCK 3: SAR reference generator (3 inherited + 2 NEW) ----
+  wp_ref_mirr:  !!python/tuple [!!float 2.0,    !!float 16.0]
+  wn_ref_in:    !!python/tuple [!!float 1.0,    !!float 8.0]
+  c_ref:        !!python/tuple [!!float 10.0e-15, !!float 100.0e-15]
+  l_ref_p:      !!python/tuple [!!float 0.25,   !!float 2.0]  # NEW refgen PMOS length
+  l_ref_n:      !!python/tuple [!!float 0.25,   !!float 2.0]  # NEW refgen NMOS length
+  # ---- BLOCK 4: CDAC (4 inherited + 2 NEW) ----
+  c_unit:       !!python/tuple [!!float 5.0e-15,  !!float 40.0e-15]
+  c_msb:        !!python/tuple [!!float 40.0e-15, !!float 320.0e-15]
+  wn_sw:        !!python/tuple [!!float 0.5,    !!float 8.0]
+  wp_sw:        !!python/tuple [!!float 0.5,    !!float 8.0]
+  l_sw_n:       !!python/tuple [!!float 0.15,   !!float 0.5]  # NEW switch NMOS length
+  l_sw_p:       !!python/tuple [!!float 0.15,   !!float 0.5]  # NEW switch PMOS length
+  # ---- BLOCK 5: comparator (5 inherited + 12 NEW) ----
+  wp_pre_pre:   !!python/tuple [!!float 0.5,    !!float 8.0]
+  wn_pre_diff:  !!python/tuple [!!float 1.0,    !!float 16.0]
+  wn_pre_tail:  !!python/tuple [!!float 1.0,    !!float 16.0]
+  wp_pre_load:  !!python/tuple [!!float 0.5,    !!float 8.0]
+  wn_latch:     !!python/tuple [!!float 0.42,   !!float 4.0]
+  wp_pre_xc:    !!python/tuple [!!float 0.5,    !!float 8.0]  # NEW cross-coupled PMOS width
+  l_pre_pre:    !!python/tuple [!!float 0.15,   !!float 0.5]  # NEW precharge length
+  l_pre_diff:   !!python/tuple [!!float 0.15,   !!float 0.5]  # NEW input-pair length
+  l_pre_tail:   !!python/tuple [!!float 0.15,   !!float 0.5]  # NEW tail length
+  l_pre_load:   !!python/tuple [!!float 0.15,   !!float 0.5]  # NEW load-mirror length
+  wn_pre_nlatch: !!python/tuple [!!float 0.5,   !!float 8.0]  # NEW preamp NMOS latch width
+  wp_latch:     !!python/tuple [!!float 0.42,   !!float 4.0]  # NEW NOR pull-up width
+  l_latch:      !!python/tuple [!!float 0.15,   !!float 0.5]  # NEW NOR device length
+  wp_buf1:      !!python/tuple [!!float 0.5,    !!float 4.0]  # NEW buffer stage-1 PMOS width
+  wn_buf1:      !!python/tuple [!!float 0.42,   !!float 2.0]  # NEW buffer stage-1 NMOS width
+  wp_buf2:      !!python/tuple [!!float 0.5,    !!float 8.0]  # NEW buffer stage-2 PMOS width
+  wn_buf2:      !!python/tuple [!!float 0.42,   !!float 4.0]  # NEW buffer stage-2 NMOS width
+
+# init_params positional order MUST match params order above (= the verified
+# nominal: inherited nominals from the two source YAMLs; NEW params at their
+# previously hard-coded netlist values).
+init_params: !!python/tuple [
+  # BGR (13)
+  !!float 5.0,  !!float 2.0,
+  !!float 5.0,  !!float 1.0,
+  !!float 5.0,  !!float 2.0,
+  !!float 7.0,
+  !!float 7.8,  !!float 7.8,
+  !!float 4.0,  !!float 8.0,
+  !!float 1.0,  !!float 2.0,
+  # LDO (13)
+  !!float 13.0, !!float 2.0,
+  !!float 80.0, !!float 0.5,
+  !!float 14.27, !!float 1.22,
+  !!float 63.65, !!float 0.5, !!float 142.0,
+  !!float 1.37, !!float 476.0,
+  !!float 0.83e-12, !!float 477.0e-12,
+  # refgen (5)
+  !!float 8.0, !!float 4.0, !!float 50.0e-15, !!float 0.5, !!float 0.5,
+  # CDAC (6)
+  !!float 20.0e-15, !!float 160.0e-15, !!float 2.0, !!float 4.0,
+  !!float 0.15, !!float 0.15,
+  # comparator (17)
+  !!float 2.0, !!float 8.0, !!float 4.0, !!float 4.0, !!float 0.42,
+  !!float 4.0, !!float 0.15, !!float 0.15, !!float 0.15, !!float 0.15,
+  !!float 2.0, !!float 0.8, !!float 0.15,
+  !!float 1.0, !!float 0.5, !!float 2.0, !!float 1.0
+]
+
+# Precision: BGR/LDO entries match the source YAMLs; NEW um geometries use
+# 2 digits; caps 16; multiplicities 0.
+prec_params: !!python/tuple [
+  # BGR (13)
+  !!int 2, !!int 2, !!int 2, !!int 2, !!int 2, !!int 2,
+  !!int 1, !!int 1, !!int 1, !!int 0, !!int 0,
+  !!int 2, !!int 0,
+  # LDO (13)
+  !!int 3, !!int 3, !!int 3, !!int 3, !!int 3, !!int 3,
+  !!int 3, !!int 3, !!int 0, !!int 2, !!int 0,
+  !!int 15, !!int 15,
+  # refgen (5)
+  !!int 2, !!int 2, !!int 16, !!int 2, !!int 2,
+  # CDAC (6)
+  !!int 16, !!int 16, !!int 2, !!int 2, !!int 2, !!int 2,
+  # comparator (17)
+  !!int 2, !!int 2, !!int 2, !!int 2, !!int 2,
+  !!int 2, !!int 2, !!int 2, !!int 2, !!int 2,
+  !!int 2, !!int 2, !!int 2,
+  !!int 2, !!int 2, !!int 2, !!int 2
+]
+
+# normalize: one scale reference per spec in ALPHABETIC target_specs order:
+#   dnl_residue_max, line_reg_mV_max, load_reg_mV_max, pavg_max,
+#   psrr_1kHz_dB_min, t_decision_max, t_settle_max, tstartup_ms_max,
+#   vmargin_diff_min, vref_dev_max, vreg_sar_dev_mV_max
+normalize: !!python/tuple [!!float 0.2, !!float 100.0, !!float 50.0,
+  !!float 200.0e-6, !!float 20.0, !!float 5.0e-9, !!float 2.0e-9,
+  !!float 0.5, !!float 1.0, !!float 0.2, !!float 1.0]
+
+# Target spec windows (lo, hi).  For *_max specs: lo = hard edge (nominal
+# FAILS), hi = easy edge (nominal passes with ~2x slack).  For *_min specs:
+# hi = hard edge, lo = easy edge.
+#
+# HARD EDGES RECALIBRATED 2026-07-17 from a 200-design random LHS sweep
+# (experiments/run_bgr_ldo_sar_spec_calibration.py ->
+#  experiments/results/bgr_ldo_sar_spec_calibration_sweep.csv):
+#   *_max hard edge = p10 of random designs, *_min hard edge = p90.
+#
+# Why: the hard edges above were calibrated FROM the nominal sim and came out
+# 7-25% LOOSER than nominal, so the shipped design passed 11/11 with ~9% slack
+# -- the exact opposite of what the line above them claimed, and the benchmark
+# could not discriminate: an optimizer reached 11/11 in ~36 of 500 sims and, since
+# the FoM caps at 0, every optimizer then stopped. The N=2 sibling
+# (bgr_ldo_cascade_sky130.yaml) states the intended contract explicitly -- "the
+# nominal design gives 60 mV / 24 mV / 16 dB / 0.22 ms, so at the hard
+# thresholds the nominal point is INFEASIBLE -- this is expected" -- and
+# calibrates its own windows from a 100-design random sweep. Only this N=5 file
+# was inverted; this restores its documented intent by its sibling's method.
+#
+# Random designs, so the thresholds do not depend on which method wins. Under
+# them nominal now fails 10 of 11 (was 0 of 11), and all 11 are reachable --
+# the sweep's own best random design clears every one. A threshold is only
+# TIGHTENED, never loosened: vreg_sar_dev's p10 (0.3559) is looser than the
+# existing 0.3278 because nominal already beats 90% of random designs there, so
+# it keeps its old value rather than hand the benchmark a spec it had not asked
+# for.
+target_specs:
+  # CDAC DNL-proxy |residue_step - vref/2| [V].  Nominal 0.1055.
+  dnl_residue_max:      !!python/tuple [!!float 0.06146314000000001,   !!float 0.25]
+  # Chain line regulation [mV].  Nominal 60.0.
+  line_reg_mV_max:      !!python/tuple [!!float 30.9932,    !!float 120]
+  # Chain load regulation [mV].  Nominal 24.2.
+  load_reg_mV_max:      !!python/tuple [!!float 3.8799000000000006,    !!float 50]
+  # Whole-chain avg supply power during the conversion burst [W].
+  # Nominal 142.1 uW (BGR + LDO quiescent + SAR dynamic).
+  pavg_max:             !!python/tuple [!!float 0.0001130259348, !!float 0.00025]
+  # Chain PSRR @ 1 kHz [positive dB], BGR-noise + LDO rejection + SAR load.
+  # Nominal 16.2 dB.
+  psrr_1kHz_dB_min:     !!python/tuple [!!float 12,    !!float 28.266977294581746]
+  # Comparator decision delay on the regulated rail [s].  Nominal 3.16 ns.
+  t_decision_max:       !!python/tuple [!!float 1.6167043000000006e-09,  !!float 6e-09]
+  # CDAC settle (bit-trial -> top plate within 1%) [s].  Nominal 0.606 ns.
+  t_settle_max:         !!python/tuple [!!float 1.585241e-10, !!float 1.5e-09]
+  # Chain startup [ms].  Nominal 0.223 (hard edge matches bgr_ldo_cascade).
+  tstartup_ms_max:      !!python/tuple [!!float 0.20579016,    !!float 0.3]
+  # Comparator margin |bp-bn| 20 ns after clk [V].  Rail-limited at ~vreg
+  # (nominal 1.101): hard edge 1.08 fails on incomplete regeneration OR a
+  # low-regulating chain (vreg couples in — the cross-block spec).
+  vmargin_diff_min:     !!python/tuple [!!float 0.70,    !!float 1.2864482499999996]
+  # SAR reference accuracy |vref - 0.5*vreg| [V].  Nominal 0.150.
+  vref_dev_max:         !!python/tuple [!!float 0.13854132,   !!float 0.3]
+  # Regulated-rail deviation during the 2-conversion SAR burst [mV].
+  # Nominal 0.298.
+  vreg_sar_dev_mV_max:  !!python/tuple [!!float 0.3278,    !!float 1]

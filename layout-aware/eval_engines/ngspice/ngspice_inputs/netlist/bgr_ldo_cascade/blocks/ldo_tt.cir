@@ -1,0 +1,143 @@
+* BLOCK-ALONE LDO testbench (AnaAgents stage-1 sub-block extraction).
+* Derived verbatim from ../bgr_ldo_cascade_tt.cir with ONE change:
+* the bandgap reference (Xbgr) is replaced by an IDEAL DC voltage source
+* at the nominal Vref = 1.08 V.  Everything else (LDO instance, VDD PWL,
+* Iload step, CL, analyses) is identical, so the four measured penalties
+* here are the LDO's OWN sub-specs with an idealized reference input:
+*   col 1: line_reg_mV   |Vreg(VDD=1.62V) - Vreg(VDD=1.98V)|  [mV]
+*   col 3: load_reg_mV    |Vreg(IL_min)    - Vreg(IL_max)|      [mV]
+*   col 5: psrr_1kHz_lin  |V(vreg)/V(vdd)| at 1 kHz            [linear ratio]
+*   col 7: tstartup_ms    V(vreg) -> 0.95*Vreg_steady from 0 V [ms]
+* Same meas.csv column schema as the composed deck, so the AnaAgents Python
+* parser reuses one code path.  W/L are bare micrometers (sky130 lib 1u scale).
+
+.lib "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice" tt
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+
+* ---------------- sizable LDO parameters (13) ------------------------
+.param W_M1=13
+.param L_M1=2
+.param W_M2=W_M1 L_M2=L_M1
+.param W_M3=80
+.param L_M3=0.5
+.param W_M4=W_M3 L_M4=L_M3
+.param W_M5=14.27
+.param L_M5=1.22
+.param W_pass=63.65
+.param L_pass=0.5
+.param M_pass=142
+.param Vb=1.37
+.param RFB=476.0
+.param CFB=0.83p
+.param CL=477p
+
+* ---------------- fixed / interface parameters -----------------------
+.param vddh=1.8
+.param vddlo=1.62
+.param vddhi=1.98
+.param IL_min=10u
+.param IL_max=10m
+* Idealized bandgap interface: nominal Vref this silicon-vlsi LVT BGR delivers.
+.param Vref_ideal=1.08
+
+* ---------------- LDO sub-blocks (verbatim from cascade deck) ---------
+.subckt diff_pair Vdd vout vinp vinm Vb Vss
+XM1 net1 vinp net2 Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M1 W=W_M1 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM2 vout vinm net2 Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M2 W=W_M2 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM3 vout net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_M3 W=W_M3 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM4 net1 net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_M4 W=W_M4 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM5 net2 Vb Vss Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M5 W=W_M5 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+.ends
+
+.subckt ldo Vdd Vfb Vref Vb Vss Vreg
+x1 Vdd net1 Vfb Vref Vb Vss diff_pair
+XM6 Vreg net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_pass W=W_pass nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=M_pass m=M_pass
+Cfb net2 Vreg {CFB}
+Rfb net2 net1 {RFB}
+.ends
+
+* ============================== TESTBENCH ============================
+* VDD source feeds the LDO.  AC analysis sweeps acmag on this VDD source
+* so PSRR here measures the LDO's OWN supply rejection (ideal Vref).
+VDD vdd 0 ac 1 PWL(0 0 50u 0 250u {vddh} 2000u {vddh} 2050u {vddlo} 3000u {vddlo} 3050u {vddhi} 4000u {vddhi} 4050u {vddh} 5000u {vddh})
+
+* Fixed tail bias for the LDO error amp (same as composed deck).
+Vb_src vb_node 0 dc {Vb}
+
+* Load current: PWL step (same schedule as composed deck).
+Iload vreg 0 PWL(0 {IL_min} 1500u {IL_min} 1501u {IL_max} 1800u {IL_max} 1801u {IL_min} 5000u {IL_min})
+
+* IDEALIZED bandgap interface: Vref is a clean DC source (NOT AC-coupled to
+* VDD), so BGR line/supply feed-through is removed and only the LDO's own
+* rejection is measured.
+Vref_src bgr_ref 0 dc {Vref_ideal}
+
+* LDO consumes the ideal Vref; Vfb=Vreg for unity-gain feedback.
+* Port order: Vdd Vfb Vref Vb Vss Vreg
+Xldo vdd vreg bgr_ref vb_node 0 vreg ldo
+
+CL vreg 0 {CL}
+
+* ============================== analyses =============================
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+
+.options reltol=1e-4 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl2=500 itl4=500
+
+* ---- Transient FIRST (same schedule/windows as composed deck).
+tran 5u 5000u uic
+
+meas tran vreg_steady avg v(vreg) from=1000u to=1500u
+meas tran vreg_at_imax avg v(vreg) from=1600u to=1800u
+meas tran vreg_at_vlo  avg v(vreg) from=2500u to=3000u
+meas tran vreg_at_vhi  avg v(vreg) from=3500u to=4000u
+let vreg_thr = 0.95 * abs(vreg_steady)
+meas tran tstartup_raw when v(vreg)=vreg_thr cross=1 td=50u
+
+* ---- PSRR @ 1 kHz: alter VDD to DC=1.8 (override PWL), op, ac.
+alter VDD dc 1.8
+op
+ac dec 10 10 10k
+meas ac psrr_1kHz_lin find vm(vreg) at=1k
+
+* --- Pack the four scalars (tran-meas via tran1.*, psrr in current ac1 plot).
+let line_reg_pen = abs(tran1.vreg_at_vhi - tran1.vreg_at_vlo)
+let load_reg_pen = abs(tran1.vreg_steady - tran1.vreg_at_imax)
+let tstart_pen   = tran1.tstartup_raw
+if psrr_1kHz_lin lt 1e-9
+  let psrr_pen = 1e-9
+else
+  let psrr_pen = psrr_1kHz_lin
+end
+
+let _v_linereg = vector(1)
+let _v_loadreg = vector(1)
+let _v_psrr    = vector(1)
+let _v_tstart  = vector(1)
+let _v_vreg    = vector(1)
+let _v_linereg[0] = line_reg_pen
+let _v_loadreg[0] = load_reg_pen
+let _v_psrr[0]    = psrr_pen
+let _v_tstart[0]  = tstart_pen
+* AnaAgents interface-negotiation: raw regulated-rail output (LDO output capability, col9)
+let _v_vreg[0]    = tran1.vreg_steady
+wrdata meas.csv _v_linereg _v_loadreg _v_psrr _v_tstart _v_vreg
+
+.endc
+.end

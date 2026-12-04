@@ -1,0 +1,160 @@
+# N=5 sensor-readout analog-front-end (AFE) SIGNAL chain (Sky130, TT, 27 C,
+# 1.8 V): LNA -> PGA1 -> PGA2 -> FILTER -> COMPARATOR/slicer.  AnaAgents second
+# composed "chain" benchmark, built in the same spirit as bgr_ldo_sar but as a
+# FEED-FORWARD signal chain (no power/reference sharing, no loop-closed specs):
+# three capacitively-coupled self-biased inverter gain stages, a 1st-order
+# active-RC low-pass, and a clocked StrongARM slicer.  Each stage self-biases
+# its own operating point (feedback resistor from output to input) and the
+# previous stage's DC level is blocked by the coupling cap, so every stage's
+# small-signal voltage GAIN is a local, block-measurable quantity; the coupling
+# is feed-forward only, through the inter-stage coupling cap + next-stage load.
+#
+# Netlist: netlist/afe_chain/afe_chain_tt.cir (block testbenches under
+# netlist/afe_chain/blocks/).  Composed eval = op + AC (gain / bandwidth /
+# stopband attenuation) + input-referred noise + a 15 us large-signal transient
+# (PGA2 swing, end-to-end settling, slicer decision, quiescent power); ~8 s wall
+# vs ~1-5 s per block deck.
+#
+# Empirical nominal at init_params below (verified by direct ngspice run,
+# midband probe 10 kHz, stopband probe 1 MHz):
+#   gain_total = 86.32 dB    bw_total = 70.73 kHz   atten_filt = 23.27 dB
+#   noise_lna  = 38.28 uVrms swing_pga2 = 0.849 V    settle = 7.92 us
+#   t_decision = 0.040 ns    vmargin = 0.256 V       pavg = 872.4 uW
+#
+# Block-vs-composed attributability (verified same session; the multirail
+# failure mode this benchmark avoids): every block-attributable spec tracks its
+# composed value within a few percent -- gain sum 86.36 vs composed 86.32 dB
+# (0.05 %); bw filter-alone 74.9 vs composed 70.7 kHz (5.6 %); atten 22.64 vs
+# 23.27 dB; noise 36.7 vs 38.3 uV (4.2 %); swing 0.8486 vs 0.8487 V; t_decision
+# 41 vs 40 ps; vmargin 0.257 vs 0.256 V; pavg block-sum 872.4 vs composed
+# 872.4 uW.  settle is the ONE composed-only (loop) spec, owned by stage-2.
+#
+# Spec windows (lo, hi) are calibrated from that nominal: nominal passes every
+# EASY edge with slack.  For *_max: lo = hard (tight), hi = easy (loose).  For
+# *_min: lo = easy (loose), hi = hard (tight).  NOT anchored to any optimizer
+# result (that anchoring happens later, per protocol).
+#
+# All W/L in micrometers (sky130 lib applies scale=1u), caps in farads,
+# resistors in ohms.  Param-name note: ngspice reserves ln()/l/w, so the NMOS
+# length knobs are ln_<stage> (a distinct multi-char token), never bare 'ln'.
+
+dsn_netlist: !!python/tuple ["eval_engines/ngspice/ngspice_inputs/netlist/afe_chain/afe_chain_tt.cir"]
+
+num_process: !!int 1
+simulator: 'ngspice'
+
+# 42 params: 8 LNA + 8 PGA1 + 8 PGA2 + 10 FILTER + 8 COMPARATOR.
+params:
+  # ---- BLOCK 1: LNA (8) ----
+  wp_lna:   !!python/tuple [!!float 1.0,     !!float 30.0]
+  lp_lna:   !!python/tuple [!!float 0.15,    !!float 2.0]
+  wn_lna:   !!python/tuple [!!float 1.0,     !!float 30.0]
+  ln_lna:   !!python/tuple [!!float 0.15,    !!float 2.0]
+  mp_lna:   !!python/tuple [!!float 1.0,     !!float 8.0]
+  mn_lna:   !!python/tuple [!!float 1.0,     !!float 8.0]
+  rf_lna:   !!python/tuple [!!float 10.0e6,  !!float 500.0e6]
+  cc_lna:   !!python/tuple [!!float 2.0e-12, !!float 50.0e-12]
+  # ---- BLOCK 2: PGA1 (8) ----
+  wp_pga1:  !!python/tuple [!!float 1.0,     !!float 30.0]
+  lp_pga1:  !!python/tuple [!!float 0.15,    !!float 2.0]
+  wn_pga1:  !!python/tuple [!!float 1.0,     !!float 30.0]
+  ln_pga1:  !!python/tuple [!!float 0.15,    !!float 2.0]
+  mp_pga1:  !!python/tuple [!!float 1.0,     !!float 8.0]
+  mn_pga1:  !!python/tuple [!!float 1.0,     !!float 8.0]
+  rf_pga1:  !!python/tuple [!!float 10.0e6,  !!float 500.0e6]
+  cc_pga1:  !!python/tuple [!!float 2.0e-12, !!float 50.0e-12]
+  # ---- BLOCK 3: PGA2 (8) ----
+  wp_pga2:  !!python/tuple [!!float 1.0,     !!float 30.0]
+  lp_pga2:  !!python/tuple [!!float 0.15,    !!float 2.0]
+  wn_pga2:  !!python/tuple [!!float 1.0,     !!float 30.0]
+  ln_pga2:  !!python/tuple [!!float 0.15,    !!float 2.0]
+  mp_pga2:  !!python/tuple [!!float 1.0,     !!float 8.0]
+  mn_pga2:  !!python/tuple [!!float 1.0,     !!float 8.0]
+  rf_pga2:  !!python/tuple [!!float 10.0e6,  !!float 500.0e6]
+  cc_pga2:  !!python/tuple [!!float 2.0e-12, !!float 50.0e-12]
+  # ---- BLOCK 4: FILTER (10) ----
+  wp_filt:  !!python/tuple [!!float 1.0,     !!float 30.0]
+  lp_filt:  !!python/tuple [!!float 0.15,    !!float 2.0]
+  wn_filt:  !!python/tuple [!!float 1.0,     !!float 30.0]
+  ln_filt:  !!python/tuple [!!float 0.15,    !!float 2.0]
+  mp_filt:  !!python/tuple [!!float 1.0,     !!float 8.0]
+  mn_filt:  !!python/tuple [!!float 1.0,     !!float 8.0]
+  rf_filt:  !!python/tuple [!!float 10.0e6,  !!float 500.0e6]
+  cc_filt:  !!python/tuple [!!float 2.0e-12, !!float 50.0e-12]
+  rlpf:     !!python/tuple [!!float 20.0e3,  !!float 500.0e3]
+  clpf:     !!python/tuple [!!float 2.0e-12, !!float 80.0e-12]
+  # ---- BLOCK 5: COMPARATOR (8) ----
+  wp_load_c: !!python/tuple [!!float 1.0,    !!float 30.0]
+  wn_diff_c: !!python/tuple [!!float 1.0,    !!float 30.0]
+  wn_tail_c: !!python/tuple [!!float 1.0,    !!float 30.0]
+  l_diff_c:  !!python/tuple [!!float 0.15,   !!float 2.0]
+  l_load_c:  !!python/tuple [!!float 0.15,   !!float 2.0]
+  m_diff_c:  !!python/tuple [!!float 1.0,    !!float 8.0]
+  rf_comp:   !!python/tuple [!!float 10.0e6, !!float 500.0e6]
+  cc_comp:   !!python/tuple [!!float 0.5e-12, !!float 10.0e-12]
+
+# init_params positional order MUST match params order above (= the verified
+# nominal).
+init_params: !!python/tuple [
+  # LNA (8)
+  !!float 8.0, !!float 0.15, !!float 4.0, !!float 0.15,
+  !!float 2.0, !!float 2.0, !!float 100.0e6, !!float 20.0e-12,
+  # PGA1 (8)
+  !!float 6.0, !!float 0.15, !!float 3.0, !!float 0.15,
+  !!float 1.0, !!float 1.0, !!float 100.0e6, !!float 20.0e-12,
+  # PGA2 (8)
+  !!float 6.0, !!float 0.15, !!float 3.0, !!float 0.15,
+  !!float 1.0, !!float 1.0, !!float 100.0e6, !!float 20.0e-12,
+  # FILTER (10)
+  !!float 6.0, !!float 0.15, !!float 3.0, !!float 0.15,
+  !!float 1.0, !!float 1.0, !!float 100.0e6, !!float 20.0e-12,
+  !!float 100.0e3, !!float 20.0e-12,
+  # COMPARATOR (8)
+  !!float 4.0, !!float 8.0, !!float 4.0, !!float 0.15,
+  !!float 0.15, !!float 4.0, !!float 100.0e6, !!float 2.0e-12
+]
+
+# precision per param (um geometries 2 digits, caps 16, resistors 0,
+# multiplicities 0), same positional order.
+prec_params: !!python/tuple [
+  # LNA
+  !!int 2, !!int 2, !!int 2, !!int 2, !!int 0, !!int 0, !!int 0, !!int 15,
+  # PGA1
+  !!int 2, !!int 2, !!int 2, !!int 2, !!int 0, !!int 0, !!int 0, !!int 15,
+  # PGA2
+  !!int 2, !!int 2, !!int 2, !!int 2, !!int 0, !!int 0, !!int 0, !!int 15,
+  # FILTER
+  !!int 2, !!int 2, !!int 2, !!int 2, !!int 0, !!int 0, !!int 0, !!int 15,
+  !!int 0, !!int 15,
+  # COMPARATOR
+  !!int 2, !!int 2, !!int 2, !!int 2, !!int 2, !!int 0, !!int 0, !!int 15
+]
+
+# normalize: one scale reference per spec in ALPHABETIC target_specs order:
+#   atten_filt_dB_min, bw_total_kHz_min, gain_total_dB_min, noise_lna_uV_max,
+#   pavg_uW_max, settle_us_max, swing_pga2_V_min, t_decision_ns_max,
+#   vmargin_V_min
+normalize: !!python/tuple [!!float 20.0, !!float 70.0, !!float 85.0,
+  !!float 40.0, !!float 1000.0, !!float 8.0, !!float 1.0, !!float 0.1,
+  !!float 0.3]
+
+# Target spec windows (lo, hi), calibrated from the verified nominal.
+target_specs:
+  # Filter stopband attenuation (midband gain - gain at 1 MHz) [dB].  Nom 23.3.
+  atten_filt_dB_min:  !!python/tuple [!!float 14.0,   !!float 24.0]
+  # Chain -3 dB bandwidth [kHz].  Nominal 70.7.
+  bw_total_kHz_min:   !!python/tuple [!!float 35.0,   !!float 80.0]
+  # Total chain small-signal voltage gain [dB].  Nominal 86.3.
+  gain_total_dB_min:  !!python/tuple [!!float 65.0,   !!float 84.0]
+  # LNA input-referred integrated noise [uVrms].  Nominal 38.3.
+  noise_lna_uV_max:   !!python/tuple [!!float 32.0,   !!float 70.0]
+  # Whole-chain quiescent supply power [uW].  Nominal 872.4.
+  pavg_uW_max:        !!python/tuple [!!float 600.0,  !!float 1400.0]
+  # End-to-end settling of the output edge (composed-only / loop) [us].  Nom 7.92.
+  settle_us_max:      !!python/tuple [!!float 6.0,    !!float 14.0]
+  # PGA2 large-signal output swing [V].  Nominal 0.849.
+  swing_pga2_V_min:   !!python/tuple [!!float 0.45,   !!float 0.95]
+  # Comparator decision delay [ns].  Nominal 0.040.
+  t_decision_ns_max:  !!python/tuple [!!float 0.03,   !!float 0.30]
+  # Comparator regeneration margin [V].  Nominal 0.256.
+  vmargin_V_min:      !!python/tuple [!!float 0.12,   !!float 0.40]

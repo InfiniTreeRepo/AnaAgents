@@ -1,0 +1,40 @@
+{
+ "_note": "System-level specification targets used for every method in the paper (Table I). A spec named *_min must be >= its target, *_max must be <= its target. Edit a value here to change the problem; ANAAGENTS_THRESHOLD_OVERRIDE overrides it per run.",
+ "refdac_big": {
+  "dnl_lsb_max": 0.05,
+  "inl_lsb_max": 0.15,
+  "line_mV_max": 6.0,
+  "match_mV_max": 25.0,
+  "psrr_dB_min": 34.0,
+  "pwr_uW_max": 2300.0,
+  "span_mV_min": 600.0,
+  "tstart_us_max": 1.5,
+  "vout_fs_V_min": 0.55,
+  "vref_mV_max": 770.0,
+  "vref_mV_min": 600.0
+ },
+ "afe_chain": {
+  "atten_filt_dB_min": 24.0,
+  "bw_total_kHz_min": 80.0,
+  "gain_total_dB_min": 84.0,
+  "noise_lna_uV_max": 32.0,
+  "pavg_uW_max": 600.0,
+  "settle_us_max": 6.0,
+  "swing_pga2_V_min": 0.95,
+  "t_decision_ns_max": 0.03,
+  "vmargin_V_min": 0.4
+ },
+ "bgr_ldo_sar": {
+  "dnl_residue_max": 0.07,
+  "line_reg_mV_max": 27.23,
+  "load_reg_mV_max": 2.55,
+  "pavg_max": 9.86e-05,
+  "psrr_1kHz_dB_min": 21.95,
+  "t_decision_max": 2.62e-09,
+  "t_settle_max": 5.9e-10,
+  "tstartup_ms_max": 0.21,
+  "vmargin_diff_min": 1.05,
+  "vref_dev_max": 0.14,
+  "vreg_sar_dev_mV_max": 0.32
+ }
+}

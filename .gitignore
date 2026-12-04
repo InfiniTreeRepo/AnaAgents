@@ -1,0 +1,7 @@
+__pycache__/
+*.egg-info/
+results/
+figures/
+layout-aware/tmp/
+layout-aware/.netlist_root
+.ipynb_checkpoints/

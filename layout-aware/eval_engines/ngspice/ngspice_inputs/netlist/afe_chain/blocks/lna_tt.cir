@@ -1,0 +1,100 @@
+* BLOCK-ALONE LNA testbench (AnaAgents stage-1 sub-block extraction, afe_chain).
+* The invamp subckt is VERBATIM from ../afe_chain_tt.cir.  Neighbour interfaces
+* idealized: the chain input is an ideal AC source (ac=1) through the LNA input
+* coupling cap; the downstream PGA1 input is idealized as the effective load cap
+* it presents (coupling cap in series with the PGA1 gate ~ tens of fF, modeled
+* as a fixed 30 fF load).  Self-bias (Rf) is the same as the composed deck.
+*
+* Measured LNA-OWNED sub-specs (meas.csv columns 1,3,5,7):
+*   col 1: gain_dB   midband small-signal voltage gain |v(o)/v(sig)|   [dB]
+*   col 3: bw_kHz    LNA -3 dB bandwidth                               [kHz]
+*   col 5: noise_uV  input-referred integrated noise over the passband [uVrms]
+*   col 7: pavg_uW   LNA static supply power                           [uW]
+* gain_dB feeds the additive chain-gain budget; bw_kHz the weakest-link chain
+* bandwidth; noise_uV is the LNA-owned system spec (Friis: first-stage
+* dominated); pavg_uW the LNA share of chain power.
+*
+* All W/L in bare micrometers (sky130 lib applies scale=1u).  Caps in farads.
+
+.lib "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice" tt
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+
+* ---------------- sizable LNA parameters (8) --------------------------
+.param wp_lna=8
+.param lp_lna=0.15
+.param wn_lna=4
+.param ln_lna=0.15
+.param mp_lna=2
+.param mn_lna=2
+.param rf_lna=100e6
+.param cc_lna=20p
+
+* ---------------- fixed parameters ------------------------------------
+.param vddh=1.8
+.param cl_blk=30f     ; effective downstream (PGA1) input load
+
+.subckt invamp vdd vss vin vout pwp=2 plp=0.15 pwn=1 pln=0.15 pmp=1 pmn=1
+XMP vout vin vdd vdd sky130_fd_pr__pfet_01v8 l=plp w=pwp m=pmp
+XMN vout vin vss vss sky130_fd_pr__nfet_01v8 l=pln w=pwn m=pmn
+.ends invamp
+
+VDD vdd 0 dc {vddh}
+Vsig sig 0 dc 0 ac 1 PWL(0 0 1u 0 1.001u 20m)
+Cc1 sig a1 {cc_lna}
+Rf1 o1 a1 {rf_lna}
+X1  vdd 0 a1 o1 invamp pwp=wp_lna plp=lp_lna pwn=wn_lna pln=ln_lna pmp=mp_lna pmn=mn_lna
+Cld o1 0 {cl_blk}
+
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+.options reltol=1e-4 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl4=500
+
+op
+ac dec 30 10 1e10
+let gmid_lin = 0
+meas ac gmid_lin find vm(o1) at=1e4
+meas ac gain_db  find vdb(o1) at=1e4
+let thr3 = gmid_lin * 0.70794578
+let bw_hz = 1e10
+meas ac bw_raw when vm(o1)=thr3 fall=1
+if length(bw_raw) gt 0
+  let bw_hz = bw_raw
+end
+let bw_khz = bw_hz / 1e3
+
+tran 200p 3u
+* ---- _IFACE (inert): interface observables for the fidelity
+* check. Same physical definitions as the assembled deck --
+* pp = PP v(node) over the large-signal window, cm = avg v(node)
+* over the quiescent window. They are extra meas.csv columns
+* only: no element, source or existing measurement is touched, so
+* this deck's own scored metrics are unchanged.
+meas tran ifout PP v(o1) from=1u to=3u
+meas tran ifcm avg v(o1) from=0.5u to=0.95u
+
+meas tran iavg avg i(VDD) from=0.2u to=0.9u
+let pavg_uw = abs(iavg) * 1.8 * 1e6
+
+* noise LAST: pack in this (noise) plot; reach back with ac1. / tran1.
+noise v(o1) Vsig dec 20 100 1e5
+let noise_uv = inoise_total * 1e6
+
+let _v_g = vector(1)
+let _v_b = vector(1)
+let _v_n = vector(1)
+let _v_p = vector(1)
+let _v_g[0] = ac1.gain_db
+let _v_b[0] = ac1.bw_khz
+let _v_n[0] = noise_uv
+let _v_p[0] = tran1.pavg_uw
+let _v_ifout = vector(1)
+let _v_ifcm = vector(1)
+let _v_ifout[0] = tran1.ifout
+let _v_ifcm[0] = tran1.ifcm
+wrdata meas.csv _v_g _v_b _v_n _v_p _v_ifout _v_ifcm
+.endc
+.end

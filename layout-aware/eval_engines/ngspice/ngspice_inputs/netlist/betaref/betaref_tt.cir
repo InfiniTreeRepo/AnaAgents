@@ -1,0 +1,154 @@
+* SELF-BIASED BETA-MULTIPLIER (constant-gm) VOLTAGE REFERENCE (Sky130, TT, 27 C)
+* -- AnaAgents tight-precision REFERENCE benchmark, N=1, a topology DISTINCT from the
+* PTAT/PNP bandgap (multirail) and from the LDO / SAR family: a MOS-only
+* self-biased constant-gm loop, no bipolar, no pass device.
+*
+* WHAT THIS IS.  A PMOS current mirror (MP1/MP2) closes a loop over an NMOS
+* pair (MN1 diode, MN2 K-times wider with source degeneration r_s).  The loop
+* has TWO operating points; the startup resistor r_start kicks it out of the
+* zero-current state into the live constant-gm point, where the branch current
+* I = (2/(un Cox (W/L)_n1)) (1 - 1/sqrt(K))^2 / r_s^2 is, to first order,
+* supply- and process-independent.  A third mirror leg MP3 copies I into the
+* output resistor r_out to make the reference voltage vref = (w_p3/w_p) I r_out,
+* decoupled by c_out.
+*
+* WHY IT IS A TIGHT, MULTI-ANALYSIS BENCHMARK WITH COUPLED SPECS.  Five physical
+* requirements pull against each other and cross DC, AC and transient domains:
+*   accuracy  vref must sit in a tight band  -> pins (W/L)_n, K, r_s, r_out
+*   line sens |vref(1.98)-vref(1.62)| small  -> long channels (high mirror r_o),
+*             high loop gain, and a LARGE r_start (its injected current is
+*             supply-dependent) -- DC supply sweep
+*   PSRR      supply->vref rejection at 1 kHz -> high mirror r_o / loop gain -- AC
+*   power     total supply current capped     -> limits branch current
+*   startup   vref settles from a cold start  -> SMALL r_start and SMALL c_out
+*             and enough current (fast) -- uic transient
+* r_start trades line sensitivity/power against startup time; c_out trades
+* nothing-for-PSRR-at-1kHz but sets startup; device sizing trades line/PSRR
+* against power; the accuracy band pins the operating point.  No single knob
+* satisfies all five, and the feasible region is a thin joint manifold.
+*
+* SIZED PARAMETERS (10): NMOS pair widths w_n1/w_n2 (um; K=w_n2/w_n1) and shared
+* length l_n (um), PMOS mirror width/length w_p/l_p (um; r_o), output mirror
+* width w_p3 (um; vref scaling), degeneration r_s (ohm; sets I), output resistor
+* r_out (ohm; vref = I r_out), decoupling c_out (F; startup), startup resistor
+* r_start (ohm; line-sens vs startup).  Widths/lengths bare um (.option scale=1u).
+*
+* meas.csv schema (wrdata; 6 (idx,val) pairs, idx cols ignored; row 0):
+*   col  1: vref_mV     (mV)  reference voltage at vdd = 1.8 V
+*   col  3: line_mV     (mV)  |vref(1.98 V) - vref(1.62 V)| line sensitivity
+*   col  5: psrr_dB     (dB)  supply->vref rejection at 1 kHz (higher = better)
+*   col  7: pwr_uW      (uW)  total supply power i(vdd)*1.8 at vdd = 1.8 V
+*   col  9: tstart_us   (us)  cold-start settling of vref to 95% of final
+*   col 11: vref2_mV    (mV)  duplicate of vref (packing convenience)
+* The CircuitClass `betaref` branch reads cols 1,3,5,7,9 with penalty defaults.
+
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/corners/tt.spice"
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1u
+
+* ================= sized PPAAS parameters (10 total) =====================
+.param w_n1=4.0      ; MN1 (NMOS diode) width
+.param w_n2=16.0     ; MN2 (degenerated NMOS) width; K = w_n2/w_n1
+.param l_n=1.0       ; shared NMOS length (mirror output resistance)
+.param w_p=8.0       ; MP1/MP2 PMOS mirror width
+.param l_p=1.0       ; shared PMOS length (mirror output resistance)
+.param w_p3=8.0      ; MP3 output-branch mirror width (vref scaling)
+.param r_s=5.0e3     ; source degeneration resistor (sets branch current I)
+.param w_out=8.0     ; diode-connected output NMOS width (vref = its Vgs)
+.param l_out=1.0     ; diode-connected output NMOS length
+.param c_out=10.0e-12 ; output decoupling cap (startup time constant)
+.param r_start=10.0e6 ; startup resistor (line sensitivity vs startup time)
+
+.param vddh=1.8
+
+* ============================== CORE ===============================
+Vsup vdd 0 dc {vddh} ac 1
+* PMOS mirror MP1/MP2 (gates = pg = nr; MP2 diode-connected)
+XMP1 nl nr vdd vdd sky130_fd_pr__pfet_01v8 L=l_p W=w_p nf=1 m=1
+XMP2 nr nr vdd vdd sky130_fd_pr__pfet_01v8 L=l_p W=w_p nf=1 m=1
+* NMOS pair (gates = ng = nl; MN1 diode-connected)
+XMN1 nl nl 0  0 sky130_fd_pr__nfet_01v8 L=l_n W=w_n1 nf=1 m=1
+XMN2 nr nl ns 0 sky130_fd_pr__nfet_01v8 L=l_n W=w_n2 nf=1 m=1
+Rs ns 0 {r_s}
+* startup resistor kicks the loop out of the zero-current state
+Rstart vdd nl {r_start}
+* output branch: MP3 mirrors I into a DIODE-CONNECTED NMOS load -> vref = its
+* Vgs.  A diode load compresses the residual supply-dependence of the mirror
+* current (Vgs ~ Vth + sqrt(2 I / beta)) far better than a resistor load, giving
+* a Vgs-style reference with low line sensitivity.  Decoupled by c_out.
+XMP3  vref nr   vdd vdd sky130_fd_pr__pfet_01v8 L=l_p   W=w_p3  nf=1 m=1
+XMNout vref vref 0  0   sky130_fd_pr__nfet_01v8 L=l_out W=w_out nf=1 m=1
+Cout vref 0 {c_out}
+
+* ============================== ANALYSES ===========================
+.control
+set filetype=ascii
+set temp=27
+set units=degrees
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 gmin=1e-13
+.options itl1=500 itl6=200
+
+* results store plot (scalar vectors written per analysis) ---------------
+setplot new
+set store = $curplot
+let s_vref  = 0.0
+let s_vlo   = 0.0
+let s_vhi   = 0.0
+let s_psrr  = 0.0
+let s_pwr   = 1e6
+let s_tstr  = 999e-6
+setplot const
+
+* ---- op at 1.8 V: nominal vref + power ----
+alter Vsup = 1.8
+op
+let {$store}.s_vref = v(vref)
+let {$store}.s_pwr  = abs(i(Vsup)) * 1.8
+
+* ---- line sensitivity: vref at 1.62 V and 1.98 V ----
+alter Vsup = 1.62
+op
+let {$store}.s_vlo = v(vref)
+alter Vsup = 1.98
+op
+let {$store}.s_vhi = v(vref)
+
+* ---- PSRR at 1 kHz (op at 1.8, vdd ac=1) ----
+alter Vsup = 1.8
+op
+ac dec 10 100 1e6
+let psrr_lin = 1.0
+meas ac psrr_lin find vm(vref) at=1e3
+* guard against a zero/inf transfer before the log
+let psrr_lin_g = psrr_lin + 1e-12
+let {$store}.s_psrr = -20 * log10(psrr_lin_g)
+
+* ---- cold-start settling (uic transient, supply already at 1.8) ----
+tran 0.05u 80u uic
+let s_tstr_local = 80e-6
+meas tran vfin avg v(vref) from=70u to=80u
+let thr = 0.95 * vfin
+meas tran tstr_raw when v(vref)=thr rise=1
+if length(tstr_raw) gt 0
+  let s_tstr_local = tstr_raw
+end
+let {$store}.s_tstr = s_tstr_local
+
+* ---------------- pack meas.csv (mV, mV, dB, uW, us) ----------------
+setplot $store
+let v_vref = vector(1)
+let v_line = vector(1)
+let v_psrr = vector(1)
+let v_pwr  = vector(1)
+let v_tstr = vector(1)
+let v_vref2= vector(1)
+let v_vref[0]  = s_vref * 1e3
+let v_line[0]  = abs(s_vhi - s_vlo) * 1e3
+let v_psrr[0]  = s_psrr
+let v_pwr[0]   = s_pwr * 1e6
+let v_tstr[0]  = s_tstr * 1e6
+let v_vref2[0] = s_vref * 1e3
+wrdata meas.csv v_vref v_line v_psrr v_pwr v_tstr v_vref2
+.endc
+.end

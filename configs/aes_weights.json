@@ -1,0 +1,58 @@
+{
+ "_note": "Wall-clock cost of one standalone block simulation divided by one assembled simulation (paper Table II), measured at the nominal design point on an idle machine (minimum of three successful runs). Re-measure with scripts/measure_aes_weights.py.",
+ "W_BLOCK_per_benchmark": {
+  "refdac_big": {
+   "per_block": {
+    "ref": 0.0504,
+    "dac_channel": 0.3992
+   },
+   "mean": 0.2248
+  },
+  "afe_chain": {
+   "per_block": {
+    "lna": 0.697,
+    "pga1": 0.705,
+    "pga2": 0.698,
+    "filt": 0.705,
+    "comp": 0.773
+   },
+   "mean": 0.715
+  },
+  "bgr_ldo_sar": {
+   "per_block": {
+    "bandgap": 0.2998,
+    "ldo": 0.2781,
+    "refgen": 0.0884,
+    "cdac": 0.0938,
+    "comparator": 0.1048
+   },
+   "mean": 0.173
+  }
+ },
+ "composed_sim_sec": {
+  "refdac_big": 4.309,
+  "afe_chain": 6.643,
+  "bgr_ldo_sar": 9.249
+ },
+ "block_sim_sec": {
+  "refdac_big": {
+   "ref": 0.217,
+   "dac_channel": 1.72
+  },
+  "afe_chain": {
+   "lna": 4.63,
+   "pga1": 4.683,
+   "pga2": 4.634,
+   "filt": 4.683,
+   "comp": 5.135
+  },
+  "bgr_ldo_sar": {
+   "bandgap": 2.773,
+   "ldo": 2.572,
+   "refgen": 0.818,
+   "cdac": 0.868,
+   "comparator": 0.969
+  }
+ },
+ "point": "nominal"
+}

@@ -1,0 +1,968 @@
+=== coop_final_s0  refdac_big seed 0  AES cap 500.0  threshold_mode yaml_window+override(span_mV_min 900->600; vref_mV_min 650->600)
+  ownership: canonical 44 == owned 44  unowned=[]  duplicates=[]  dims={'reference': 11, 'channel_a': 9, 'channel_b': 9, 'channel_c': 9, 'shared_bias': 6}  added_blocks=['shared_bias']
+  credit scalar: lexicographic  (J = n_fail + m/(1+m); accept iff n_met rises, tie-break mean)
+  Full BO backend: PersistentFullBO  dim=44  constrained=False
+==============================================================================
+=== STAGE 1  valid full-circuit point + structure
+    [fullBO] eval=1 AES=1.0 n_met=4/11 mean=0.253122 worst=0.932966 cons=0 feas=None incumbent=4/11 *IMPROVED*
+  4/11 met, mean=0.2531221
+    _iface_dnl_a           0.15018564517628297
+    _iface_dnl_b           0.15018564517628297
+    _iface_dnl_c           0.15018564517628297
+    _iface_gcasc           1.41486561
+    _iface_inl_a           4.325345346326326
+    _iface_inl_b           4.325345346326326
+    _iface_inl_c           4.325345346326326
+    _iface_nbias_a         0.598016794
+    _iface_nbias_b         0.598016794
+    _iface_nbias_c         0.598016794
+    _iface_span_mV_a       1260.821071
+    _iface_span_mV_b       1260.821071
+    _iface_span_mV_c       1260.821071
+    _iface_vout_fs_a       0.539178239
+    _iface_vout_fs_b       0.539178239
+    _iface_vout_fs_c       0.539178239
+    _iface_vref            0.698110946
+    _iface_vref_mV         698.110946
+  registry verified: {'metrics': 24, 'verified': 24, 'with_intrinsic_requirement': 0, 'interfaces': 6, 'distinct_interface_quantities': 2}
+
+==============================================================================
+### ROUND 1   partition ['reference', 'shared_bias', 'channel_a', 'channel_b', 'channel_c']
+  x_t = Full BO eval 0 (valid_point)  4/11  mean=0.2531221   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={reference: 11, shared_bias: 6, channel_a: 9, channel_b: 9, channel_c: 9}  total=44/44
+    reference            internal=[]  in=[]  out=['vref', 'vref', 'vref']
+    shared_bias          internal=[]  in=[]  out=['gcasc', 'gcasc', 'gcasc']
+    channel_a            internal=[]  in=['vref', 'gcasc']  out=[]
+    channel_b            internal=[]  in=['vref', 'gcasc']  out=[]
+    channel_c            internal=[]  in=['vref', 'gcasc']  out=[]
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vref": 0.698111, "gcasc": 1.414866})
+    reference            mode=single_block
+    shared_bias          mode=single_block
+    channel_a            mode=single_block
+      [channel_a] gcasc_ideal 1.41487 -> 1.41486561  (gcasc)
+      [channel_a] vref_ideal 0.71746 -> 0.698110946  (vref)
+    channel_b            mode=single_block
+      [channel_b] gcasc_ideal 1.41487 -> 1.41486561  (gcasc)
+      [channel_b] vref_ideal 0.71746 -> 0.698110946  (vref)
+    channel_c            mode=single_block
+      [channel_c] gcasc_ideal 1.41487 -> 1.41486561  (gcasc)
+      [channel_c] vref_ideal 0.71746 -> 0.698110946  (vref)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 6.3s  parsed=yes
+    reference            active=['reference.psrr']
+    shared_bias          active=['shared_bias.inl']
+    channel_a            active=['channel_a.vout_fs']
+    channel_b            active=['channel_b.power']
+    channel_c            active=['channel_c.dnl']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for [])
+  LLM gpt-oss:120b 6.4s  parsed=yes
+    reference              capability ['line_mV_max', 'psrr_dB_min', 'tstart_us_max', 'vref_mV_max', 'vref_mV_min']
+        proposed  ['line_mV_max', 'psrr_dB_min', 'tstart_us_max']
+        validated ['line_mV_max', 'psrr_dB_min', 'tstart_us_max']
+        responsibility line_mV_max          [DIRECT] {'owners': ['reference']}
+        responsibility psrr_dB_min          [DIRECT] {'owners': ['reference']}
+        responsibility tstart_us_max        [DIRECT] {'owners': ['reference']}
+        respo condition line_mV_max          max 6.0  <- reference.line_mV (identity, rel_err 0.0, USABLE)
+        respo condition psrr_dB_min          min 34.0  <- reference.psrr_dB (identity, rel_err 0.0, USABLE)
+        respo condition tstart_us_max        max 1.5  <- reference.tstart_us (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_min          min 600.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_max          max 770.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guards (all capability) ['vref_mV_min', 'vref_mV_max']
+    shared_bias            capability ['dnl_lsb_max', 'inl_lsb_max', 'match_mV_max', 'pwr_uW_max']
+        proposed  ['dnl_lsb_max', 'inl_lsb_max', 'pwr_uW_max']
+        validated ['dnl_lsb_max', 'inl_lsb_max', 'pwr_uW_max']
+        responsibility dnl_lsb_max          [DIRECT] {'owners': ['shared_bias']}
+        responsibility inl_lsb_max          [DIRECT] {'owners': ['shared_bias']}
+        responsibility pwr_uW_max           [DIRECT] {'owners': ['shared_bias']}
+        respo condition dnl_lsb_max          max 0.05  <- shared_bias.dnl_lsb_max (identity, rel_err 0.0, USABLE)
+        respo condition inl_lsb_max          max 0.15  <- shared_bias.inl_lsb_max (identity, rel_err 0.0, USABLE)
+        respo condition pwr_uW_max           max 2300.0  <- shared_bias.pwr_uW_max (identity, rel_err 0.0, USABLE)
+        guard condition match_mV_max         max 25.0  <- shared_bias.match_mV_max (identity, rel_err 0.0, USABLE)
+        guards (all capability) ['match_mV_max']
+    channel_a              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  ['vout_fs_V_min']
+        validated ['vout_fs_V_min']
+        responsibility vout_fs_V_min        [DIRECT] {'note': 'no local values measured yet for the other owners; capability alone'}
+        respo condition vout_fs_V_min        min 0.55  <- channel_a.vout_fs (identity, rel_err 0.0568, USABLE)
+        guard condition span_mV_min          min 600.0  <- channel_a.span_mV (identity, rel_err 0.0429, USABLE)
+        guards (all capability) ['span_mV_min']
+    channel_b              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  ['vout_fs_V_min']
+        validated ['vout_fs_V_min']
+        responsibility vout_fs_V_min        [DIRECT] {'note': 'no local values measured yet for the other owners; capability alone'}
+        respo condition vout_fs_V_min        min 0.55  <- channel_b.vout_fs (identity, rel_err 0.0568, USABLE)
+        guard condition span_mV_min          min 600.0  <- channel_b.span_mV (identity, rel_err 0.0429, USABLE)
+        guards (all capability) ['span_mV_min']
+    channel_c              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  ['vout_fs_V_min']
+        validated ['vout_fs_V_min']
+        responsibility vout_fs_V_min        [DIRECT] {'note': 'no local values measured yet for the other owners; capability alone'}
+        respo condition vout_fs_V_min        min 0.55  <- channel_c.vout_fs (identity, rel_err 0.0568, USABLE)
+        guard condition span_mV_min          min 600.0  <- channel_c.span_mV (identity, rel_err 0.0429, USABLE)
+        guards (all capability) ['span_mV_min']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- vref: reference -> channel_a
+      sim_001 vref=0.6283 (low)  channel_a.vout_fs=1.08308238  recomputed=False
+      sim_002 vref=0.698111 (current)  channel_a.vout_fs=0.571630983  recomputed=False
+      sim_003 vref=0.767922 (high)  channel_a.vout_fs=0.128925682  recomputed=False
+      acceptable_range = [0.6283, 0.6283] (span of injected values measured; the best channel_a.vout_fs was at 0.)
+      ROUND 1 PENDING_REQUEST  low=0.6282998514 high=0.6282998514  gap=None  constrainable=False
+  --- vref: reference -> channel_b
+      sim_004 vref=0.6283 (low)  channel_b.power=444.9833478  recomputed=False
+      sim_005 vref=0.698111 (current)  channel_b.power=762.4359414  recomputed=False
+      sim_006 vref=0.767922 (high)  channel_b.power=1037.2185431999999  recomputed=False
+      acceptable_range = [0.6283, 0.6283] (span of injected values measured; the best channel_b.power was at 0.62)
+      ROUND 1 PENDING_REQUEST  low=0.6282998514 high=0.6282998514  gap=None  constrainable=False
+  --- vref: reference -> channel_c
+      sim_007 vref=0.6283 (low)  channel_c.dnl=0.0009920256453805898  recomputed=False
+      sim_008 vref=0.698111 (current)  channel_c.dnl=0.14159523682354092  recomputed=False
+      sim_009 vref=0.767922 (high)  channel_c.dnl=0.5431317070233657  recomputed=False
+      acceptable_range = [0.6283, 0.6283] (span of injected values measured; the best channel_c.dnl was at 0.6282)
+      ROUND 1 PENDING_REQUEST  low=0.6282998514 high=0.6282998514  gap=None  constrainable=False
+  --- gcasc: shared_bias -> channel_a
+      sim_010 gcasc=1.27338 (low)  channel_a.vout_fs=0.57550925  recomputed=False
+      sim_011 gcasc=1.41487 (current)  channel_a.vout_fs=0.571630983  recomputed=False
+      sim_012 gcasc=1.55635 (high)  channel_a.vout_fs=0.571114232  recomputed=False
+      acceptable_range = [1.27338, 1.27338] (span of injected values measured; the best channel_a.vout_fs was at 1.)
+      ROUND 1 PENDING_REQUEST  low=1.273379049 high=1.273379049  gap=None  constrainable=False
+  --- gcasc: shared_bias -> channel_b
+      sim_013 gcasc=1.27338 (low)  channel_b.power=760.028742  recomputed=False
+      sim_014 gcasc=1.41487 (current)  channel_b.power=762.4359414  recomputed=False
+      sim_015 gcasc=1.55635 (high)  channel_b.power=762.7566833999999  recomputed=False
+      acceptable_range = [1.27338, 1.27338] (span of injected values measured; the best channel_b.power was at 1.27)
+      ROUND 1 PENDING_REQUEST  low=1.273379049 high=1.273379049  gap=None  constrainable=False
+  --- gcasc: shared_bias -> channel_c
+      sim_016 gcasc=1.27338 (low)  channel_c.dnl=0.07988486521669902  recomputed=False
+      sim_017 gcasc=1.41487 (current)  channel_c.dnl=0.14159523682354092  recomputed=False
+      sim_018 gcasc=1.55635 (high)  channel_c.dnl=0.14767939923379725  recomputed=False
+      acceptable_range = [1.27338, 1.27338] (span of injected values measured; the best channel_c.dnl was at 1.2733)
+      ROUND 1 PENDING_REQUEST  low=1.273379049 high=1.273379049  gap=None  constrainable=False
+  6 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Local BO RUN/SKIP  (round 1 = screening round, every coalition RUNs)
+  RUN ['reference', 'shared_bias', 'channel_a', 'channel_b', 'channel_c']   SKIP (none)   planned 31.778 AES, skipped 0.000 AES
+
+=== STAGE 5  Local BO for EVERY coalition
+    [fullBO] eval=2 AES=9.2 n_met=8/11 mean=0.128117 worst=0.775070 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    reference            dim=11  J_local 1.31938 -> 1.22846  changed=3  init 6p/2g  OPTIMIZED improved=True  AES 7.000 of 8.000 planned local
+        term {"metric": "line_mV_max", "value": 62.7284387, "term": 0.8253997875263824, "use": "constraint", "recomputed": false}
+        term {"metric": "psrr_dB_min", "value": 15.2775416, "term": 0.3799389700073837, "use": "constraint", "recomputed": false}
+        term {"metric": "tstart_us_max", "value": 1.886178, "term": 0.114045392770256, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_min", "value": 698.110946, "term": 0.0, "use": "constraint", "recomputed": false}
+    shared_bias          dim= 6  J_local 1.45502 -> 1.427  changed=4  init 6p/2g  OPTIMIZED improved=True  AES 7.000 of 8.000 planned local
+        term {"metric": "dnl_lsb_max", "value": 0.15018564517628297, "term": 0.5004636825385743, "use": "constraint", "recomputed": false}
+        term {"metric": "inl_lsb_max", "value": 4.325345346326326, "term": 0.9329660670217861, "use": "constraint", "recomputed": false}
+        term {"metric": "pwr_uW_max", "value": 2401.521588, "term": 0.02159334719617586, "use": "constraint", "recomputed": false}
+        term {"metric": "match_mV_max", "value": 0.001, "term": 0.0, "use": "constraint", "recomputed": false}
+    channel_a            dim= 9  J_local 0 -> 0  changed=0  init 6p/2g  OPTIMIZED improved=False  AES 3.593 of 3.593 planned local
+        term {"metric": "vout_fs_V_min", "value": 0.571630983, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "span_mV_min", "value": 1228.368347, "term": 0.0, "use": "constraint", "recomputed": false}
+    channel_b            dim= 9  J_local 0 -> 0  changed=0  init 6p/2g  OPTIMIZED improved=False  AES 3.593 of 3.593 planned local
+        term {"metric": "vout_fs_V_min", "value": 0.571630983, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "span_mV_min", "value": 1228.368347, "term": 0.0, "use": "constraint", "recomputed": false}
+    channel_c            dim= 9  J_local 0 -> 0  changed=0  init 6p/2g  OPTIMIZED improved=False  AES 3.593 of 3.593 planned local
+        term {"metric": "vout_fs_V_min", "value": 0.571630983, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "span_mV_min", "value": 1228.368347, "term": 0.0, "use": "constraint", "recomputed": false}
+  local search dimensions sum = 44 / 44
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+        CROSS_SPEC_TRADEOFF: responsibility specs ['line_mV_max', 'psrr_dB_min', 'tstart_us_max'] improved, compensation needed for ['dnl_lsb_max', 'inl_lsb_max', 'pwr_uW_max', 'vout_fs_V_min', 'vref_mV_max']
+    V_standalone(reference           ) = -0.002545734   4/11 mean=0.2571325 cache_hit=True  eval 17  patch 6208114b9713 vs x_t 030ef8048255 (3 params differ)  AES 0.000
+    V_standalone(shared_bias         ) = +0.002110717   4/11 mean=0.2498163 cache_hit=True  eval 18  patch b6f3e8969007 vs x_t 030ef8048255 (4 params differ)  AES 0.000
+    V_standalone(channel_a           ) = +0   4/11 mean=0.2531221 cache_hit=True  eval 19  patch 030ef8048255 vs x_t 030ef8048255 (0 params differ)  AES 0.000
+    V_standalone(channel_b           ) = +0   4/11 mean=0.2531221 cache_hit=True  eval 20  patch 030ef8048255 vs x_t 030ef8048255 (0 params differ)  AES 0.000
+    V_standalone(channel_c           ) = +0   4/11 mean=0.2531221 cache_hit=True  eval 21  patch 030ef8048255 vs x_t 030ef8048255 (0 params differ)  AES 0.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): ['shared_bias']
+    shared_bias          standalone +0.002110717  conditional +0.002110717  ACCEPT  (n_met unchanged at 4, mean_violation fell 0.253122 -> 0.249816)
+    accepted patch set: ['shared_bias']
+    x_agent_t (1 accepted patch(es)) 4/11 mean=0.2498163  V=+0.002110717  improved=True
+    reference              diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    shared_bias            diagnostic_case=POSITIVE  (V_standalone = +0.002110717 > 0)
+    channel_a              diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+    channel_b              diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+    channel_c              diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+  experience ledger: {'local_samples': 45, 'intervention_history': 5, 'interface_history': 6, 'coordinator_history': 0, 'interactions': 0, 'sign_flips': 0}
+
+=== STAGE 7  persistent 54-D Full BO segment
+    [fullBO] eval=25 AES=43.0 n_met=8/11 mean=0.066104 worst=0.541707 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=38 AES=56.0 n_met=8/11 mean=0.063510 worst=0.536518 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=45 AES=63.0 n_met=8/11 mean=0.062485 worst=0.540049 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=50 AES=68.0 n_met=7/11 mean=0.098381 worst=0.514166 cons=0 feas=None incumbent=8/11
+    [fullBO] eval=61 AES=79.0 n_met=8/11 mean=0.062018 worst=0.515277 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=66 AES=84.0 n_met=8/11 mean=0.060386 worst=0.506294 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=75 AES=93.0 n_met=6/11 mean=0.100809 worst=0.493763 cons=0 feas=None incumbent=8/11
+    [fullBO] eval=79 AES=97.0 n_met=8/11 mean=0.059702 worst=0.486341 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=82 AES=100.0 n_met=8/11 mean=0.050438 worst=0.406953 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] segment 'coop_r1': +70 evals (GP train 23, gp iters 69), incumbent 8 -> 8
+    +70 evaluations, 69 BO iterations over all 44 parameters (GP train 23, tr_continued=True)
+    incumbent now eval 89 (full_bo)  8/11  mean=0.05043795
+    Full BO resets=0  one_dataset=True  observations=93
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=regroup  proposed=['shared_bias', 'reference+channel_a+channel_b', 'channel_c']
+    reason: Merge reference with its downstream channels to let coordinated search address the specs it degrades while keeping shared_bias separate to preserve it
+    next partition ['shared_bias', 'reference+channel_a+channel_b', 'channel_c']  valid=True  total_dim=44
+
+==============================================================================
+### ROUND 2   partition ['shared_bias', 'reference+channel_a+channel_b', 'channel_c']
+  x_t = Full BO eval 89 (full_bo)  8/11  mean=0.05043795   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={shared_bias: 6, reference+channel_a+channel_b: 29, channel_c: 9}  total=44/44
+    shared_bias          internal=[]  in=[]  out=['gcasc', 'gcasc', 'gcasc']
+    reference+channel_a+channel_b internal=['reference->channel_a[vref]', 'reference->channel_b[vref]']  in=['gcasc', 'gcasc']  out=['vref']
+    channel_c            internal=[]  in=['vref', 'gcasc']  out=[]
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vref": 0.59507, "gcasc": 1.40538})
+    shared_bias          mode=single_block
+    reference+channel_a+channel_b mode=per_block_with_internal_injection  internal=['reference->channel_a[vref]', 'reference->channel_b[vref]']
+      [channel_a] gcasc_ideal 1.41487 -> 1.40538013  (gcasc)
+      [channel_a] vref_ideal 0.71746 -> 0.595069615  (vref)
+      [channel_b] gcasc_ideal 1.41487 -> 1.40538013  (gcasc)
+      [channel_b] vref_ideal 0.71746 -> 0.595069615  (vref)
+    channel_c            mode=single_block
+      [channel_c] gcasc_ideal 1.41487 -> 1.40538013  (gcasc)
+      [channel_c] vref_ideal 0.71746 -> 0.595069615  (vref)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 7.6s  parsed=yes
+    shared_bias          active=['shared_bias.inl']
+    reference+channel_a+channel_b active=['reference.vref']
+    channel_c            active=['channel_c.span']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['channel_a', 'channel_b', 'channel_c', 'reference', 'shared_bias'])
+  LLM gpt-oss:120b 10.0s  parsed=yes
+    shared_bias            capability ['dnl_lsb_max', 'inl_lsb_max', 'match_mV_max', 'pwr_uW_max']
+        proposed  ['span_mV_min', 'tstart_us_max']
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        excluded span_mV_min          [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        excluded tstart_us_max        [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        guard condition inl_lsb_max          max 0.15  <- shared_bias.inl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition dnl_lsb_max          max 0.05  <- shared_bias.dnl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition match_mV_max         max 25.0  <- shared_bias.match_mV_max (identity, rel_err 0.0, USABLE)
+        guard condition pwr_uW_max           max 2300.0  <- shared_bias.pwr_uW_max (identity, rel_err 0.0, USABLE)
+        guards (all capability) ['inl_lsb_max', 'dnl_lsb_max', 'match_mV_max', 'pwr_uW_max']
+    reference+channel_a+channel_b capability ['line_mV_max', 'psrr_dB_min', 'span_mV_min', 'tstart_us_max', 'vout_fs_V_min', 'vref_mV_max', 'vref_mV_min']
+        proposed  ['span_mV_min', 'tstart_us_max', 'vref_mV_min']
+        validated ['span_mV_min', 'tstart_us_max', 'vref_mV_min']
+        responsibility span_mV_min          [CURRENT_BOTTLENECK] {'bottleneck': ['channel_a', 'channel_b', 'channel_c'], 'values': {'channel_a': 1228.368347, 'channel_b': 1228.368347, 'channel_c': 1228.368347}, 'worst_value': 1228.368347}
+        responsibility tstart_us_max        [DIRECT] {'owners': ['reference']}
+        responsibility vref_mV_min          [DIRECT] {'owners': ['reference']}
+        respo condition span_mV_min          min 600.0  <- channel_a.span_mV (identity, rel_err 0.0429, USABLE)
+        respo condition tstart_us_max        max 1.5  <- reference.tstart_us (identity, rel_err 0.0, USABLE)
+        respo condition vref_mV_min          min 600.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_max          max 770.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition line_mV_max          max 6.0  <- reference.line_mV (identity, rel_err 0.0, USABLE)
+        guard condition psrr_dB_min          min 34.0  <- reference.psrr_dB (identity, rel_err 0.0, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_a.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['vref_mV_max', 'line_mV_max', 'psrr_dB_min', 'vout_fs_V_min']
+    channel_c              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  ['span_mV_min']
+        validated ['span_mV_min']
+        responsibility span_mV_min          [CURRENT_BOTTLENECK] {'bottleneck': ['channel_a', 'channel_b', 'channel_c'], 'values': {'channel_a': 1228.368347, 'channel_b': 1228.368347, 'channel_c': 1228.368347}, 'worst_value': 1228.368347}
+        respo condition span_mV_min          min 600.0  <- channel_c.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_c.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['vout_fs_V_min']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- gcasc: shared_bias -> reference+channel_a+channel_b
+      ROUND 1 NO_EVIDENCE  low=None high=None  gap=None  constrainable=False
+  --- gcasc: shared_bias -> reference+channel_a+channel_b
+      ROUND 1 NO_EVIDENCE  low=None high=None  gap=None  constrainable=False
+  --- gcasc: shared_bias -> channel_c
+      sim_001 gcasc=1.26484 (low)  channel_c.span=450.7221800000001  recomputed=False
+      sim_002 gcasc=1.40538 (current)  channel_c.span=459.50731  recomputed=False
+      sim_003 gcasc=1.54592 (high)  channel_c.span=468.13426999999996  recomputed=False
+      acceptable_range = [1.54592, 1.54592] (span of injected values measured; the best channel_c.span was at 1.545)
+      ROUND 1 PENDING_REQUEST  low=1.545918143 high=1.545918143  gap=None  constrainable=False
+  --- vref: reference+channel_a+channel_b -> channel_c
+      sim_004 vref=0.535563 (low)  channel_c.span=204.78404000000006  recomputed=False
+      sim_005 vref=0.59507 (current)  channel_c.span=459.50731  recomputed=False
+      sim_006 vref=0.654577 (high)  channel_c.span=811.765902  recomputed=False
+      acceptable_range = [0.654577, 0.654577] (span of injected values measured; the best channel_c.span was at 0.654)
+      ROUND 1 PENDING_REQUEST  low=0.6545765765 high=0.6545765765  gap=None  constrainable=False
+  4 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 8.0s  parsed=True
+    shared_bias            RUN  [coordinator]  Positive history and changed boundary give a trustworthy direction; the coalition can help address the failing
+        cited: ['POSITIVE', 'V_standalone', 'vref', 'vref_mV_min']
+    reference+channel_a+channel_b RUN  [coordinator]  Current repair opportunity: the coalition targets the under‑volted reference; the new grouping may allow a cor
+        cited: ['reference.vref', 'vref', 'vref_mV_min']
+    channel_c              RUN  [coordinator]  Direct repair opportunity for the span spec; changed context justifies a new local BO despite the prior unreso
+        cited: ['UNRESOLVED', 'V_standalone', 'channel_c.span', 'no parameter', 'parameter movement', 'span_mV_min']
+  RUN ['shared_bias', 'reference+channel_a+channel_b', 'channel_c']   SKIP (none)   planned 29.778 AES, skipped 0.000 AES
+
+=== STAGE 5  Local BO for EVERY coalition
+    [fullBO] eval=88 AES=108.4 n_met=8/11 mean=0.049937 worst=0.406974 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    shared_bias          dim= 6  J_local 0.00647576 -> 0.00638909  changed=3  init 6p/2g  OPTIMIZED improved=True  AES 7.000 of 8.000 planned local
+        term {"metric": "inl_lsb_max", "value": 0.006517973005612824, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "dnl_lsb_max", "value": 0.0001188212928022736, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "match_mV_max", "value": 23.536239999999907, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "pwr_uW_max", "value": 923.3636742, "term": 0.0, "use": "constraint", "recomputed": false}
+    reference+channel_a+channel_b dim=29  J_local 0.569412 -> 0.569412  changed=0  init 6p/2g  OPTIMIZED improved=False  AES 14.186 of 15.186 planned local
+        term {"metric": "span_mV_min", "value": 435.97094999999996, "term": 0.15833363860251107, "use": "constraint", "recomputed": false}
+        term {"metric": "tstart_us_max", "value": 3.55862, "term": 0.40695288438348803, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_min", "value": 595.069615, "term": 0.004125604850224563, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_max", "value": 595.069615, "term": 0.0, "use": "constraint", "recomputed": false}
+    channel_c            dim= 9  J_local 0.132602 -> 0  changed=5  init 6p/2g  OPTIMIZED improved=True  AES 3.593 of 3.593 planned local
+        term {"metric": "span_mV_min", "value": 459.50731, "term": 0.1326019072015652, "use": "constraint", "recomputed": false}
+        term {"metric": "vout_fs_V_min", "value": 1.340492, "term": 0.0, "use": "constraint", "recomputed": false}
+  local search dimensions sum = 44 / 44
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    V_standalone(shared_bias         ) = -9.72033e-05   8/11 mean=0.05054521 cache_hit=True  eval 109  patch a928d2b5f8ac vs x_t 29d9ec583383 (3 params differ)  AES 0.000
+    V_standalone(reference+channel_a+channel_b) = +0   8/11 mean=0.05043795 cache_hit=True  eval 110  patch 29d9ec583383 vs x_t 29d9ec583383 (0 params differ)  AES 0.000
+    [fullBO] eval=100 AES=131.1 n_met=7/11 mean=0.127361 worst=0.843568 cons=0 feas=None incumbent=8/11
+        CROSS_SPEC_TRADEOFF: responsibility specs ['span_mV_min'] improved, compensation needed for ['dnl_lsb_max', 'inl_lsb_max', 'match_mV_max', 'pwr_uW_max', 'tstart_us_max', 'vout_fs_V_min', 'vref_mV_max']
+    V_standalone(channel_c           ) = -1.064957   7/11 mean=0.1273612 cache_hit=False  eval 111  patch 84468eaec725 vs x_t 29d9ec583383 (5 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 8/11 mean=0.05043795  V=+0  improved=False
+    shared_bias            diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    reference+channel_a+channel_b diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+    channel_c              diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+  experience ledger: {'local_samples': 90, 'intervention_history': 8, 'interface_history': 10, 'coordinator_history': 1, 'interactions': 0, 'sign_flips': 0}
+
+=== STAGE 7  persistent 54-D Full BO segment
+    [fullBO] eval=114 AES=145.1 n_met=8/11 mean=0.048224 worst=0.392484 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=115 AES=146.1 n_met=8/11 mean=0.048139 worst=0.401557 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=125 AES=156.1 n_met=7/11 mean=0.061158 worst=0.403430 cons=0 feas=None incumbent=8/11
+    [fullBO] eval=131 AES=162.1 n_met=8/11 mean=0.045481 worst=0.385086 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=138 AES=169.1 n_met=9/11 mean=0.046844 worst=0.380033 cons=0 feas=None incumbent=9/11 *IMPROVED*
+    [fullBO] eval=149 AES=180.1 n_met=9/11 mean=0.043971 worst=0.372551 cons=0 feas=None incumbent=9/11 *IMPROVED*
+    [fullBO] eval=150 AES=181.1 n_met=7/11 mean=0.115703 worst=0.544159 cons=0 feas=None incumbent=9/11
+    [fullBO] segment 'coop_r2': +70 evals (GP train 112, gp iters 70), incumbent 8 -> 9
+    +70 evaluations, 70 BO iterations over all 44 parameters (GP train 112, tr_continued=True)
+    incumbent now eval 160 (full_bo)  9/11  mean=0.04397112
+    Full BO resets=0  one_dataset=True  observations=182
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=merge  proposed=['shared_bias+channel_c', 'reference', 'channel_a', 'channel_b']
+    reason: Combine shared_bias and channel_c to offset their opposite impacts on span_mV_min and related specs, enabling a joint search for a balanced solution.
+    next partition ['shared_bias+channel_c', 'reference', 'channel_a', 'channel_b']  valid=True  total_dim=44
+
+==============================================================================
+### ROUND 3   partition ['shared_bias+channel_c', 'reference', 'channel_a', 'channel_b']
+  x_t = Full BO eval 160 (full_bo)  9/11  mean=0.04397112   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={shared_bias+channel_c: 15, reference: 11, channel_a: 9, channel_b: 9}  total=44/44
+    shared_bias+channel_c internal=['shared_bias->channel_c[gcasc]']  in=['vref']  out=['gcasc', 'gcasc']
+    reference            internal=[]  in=[]  out=['vref', 'vref', 'vref']
+    channel_a            internal=[]  in=['vref', 'gcasc']  out=[]
+    channel_b            internal=[]  in=['vref', 'gcasc']  out=[]
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vref": 0.60078, "gcasc": 1.413511})
+    shared_bias+channel_c mode=per_block_with_internal_injection  internal=['shared_bias->channel_c[gcasc]']
+      [channel_c] gcasc_ideal 1.41487 -> 1.41351086  (gcasc)
+      [channel_c] vref_ideal 0.71746 -> 0.600779993  (vref)
+    reference            mode=single_block
+    channel_a            mode=single_block
+      [channel_a] gcasc_ideal 1.41487 -> 1.41351086  (gcasc)
+      [channel_a] vref_ideal 0.71746 -> 0.600779993  (vref)
+    channel_b            mode=single_block
+      [channel_b] gcasc_ideal 1.41487 -> 1.41351086  (gcasc)
+      [channel_b] vref_ideal 0.71746 -> 0.600779993  (vref)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 10.1s  parsed=yes
+    shared_bias+channel_c active=['channel_c.span']
+    reference            active=['reference.startup']
+    channel_a            active=['channel_a.span']
+    channel_b            active=['channel_b.span']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['channel_a', 'channel_b', 'channel_c', 'reference', 'shared_bias'])
+  LLM gpt-oss:120b 10.0s  parsed=yes
+    shared_bias+channel_c  capability ['dnl_lsb_max', 'inl_lsb_max', 'match_mV_max', 'pwr_uW_max', 'span_mV_min', 'vout_fs_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition inl_lsb_max          max 0.15  <- shared_bias.inl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition dnl_lsb_max          max 0.05  <- shared_bias.dnl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition match_mV_max         max 25.0  <- shared_bias.match_mV_max (identity, rel_err 0.0, USABLE)
+        guard condition pwr_uW_max           max 2300.0  <- shared_bias.pwr_uW_max (identity, rel_err 0.0, USABLE)
+        guard condition span_mV_min          min 600.0  <- channel_c.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_c.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['inl_lsb_max', 'dnl_lsb_max', 'match_mV_max', 'pwr_uW_max', 'span_mV_min', 'vout_fs_V_min']
+    reference              capability ['line_mV_max', 'psrr_dB_min', 'tstart_us_max', 'vref_mV_max', 'vref_mV_min']
+        proposed  ['tstart_us_max']
+        validated ['tstart_us_max']
+        responsibility tstart_us_max        [DIRECT] {'owners': ['reference']}
+        respo condition tstart_us_max        max 1.5  <- reference.tstart_us (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_min          min 600.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_max          max 770.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition line_mV_max          max 6.0  <- reference.line_mV (identity, rel_err 0.0, USABLE)
+        guard condition psrr_dB_min          min 34.0  <- reference.psrr_dB (identity, rel_err 0.0, USABLE)
+        guards (all capability) ['vref_mV_min', 'vref_mV_max', 'line_mV_max', 'psrr_dB_min']
+    channel_a              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  ['span_mV_min']
+        validated ['span_mV_min']
+        responsibility span_mV_min          [CURRENT_BOTTLENECK] {'bottleneck': ['channel_a'], 'values': {'channel_a': 435.97094999999996, 'channel_b': 438.37796, 'channel_c': 459.50731}, 'worst_value': 435.97094999999996}
+        respo condition span_mV_min          min 600.0  <- channel_a.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_a.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['vout_fs_V_min']
+    channel_b              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition span_mV_min          min 600.0  <- channel_b.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_b.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['span_mV_min', 'vout_fs_V_min']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- gcasc: shared_bias+channel_c -> channel_a
+      sim_001 gcasc=1.27216 (low)  channel_a.span=467.06620999999984  recomputed=False
+      sim_002 gcasc=1.41351 (current)  channel_a.span=475.89261999999997  recomputed=False
+      sim_003 gcasc=1.55486 (high)  channel_a.span=484.50530999999984  recomputed=False
+      acceptable_range = [1.55486, 1.55486] (span of injected values measured; the best channel_a.span was at 1.554)
+      ROUND 1 PENDING_REQUEST  low=1.554861946 high=1.554861946  gap=None  constrainable=False
+  --- gcasc: shared_bias+channel_c -> channel_b
+      sim_004 gcasc=1.27216 (low)  channel_b.span=454.79693999999984  recomputed=False
+      sim_005 gcasc=1.41351 (current)  channel_b.span=463.47225999999984  recomputed=False
+      sim_006 gcasc=1.55486 (high)  channel_b.span=471.9874799999999  recomputed=False
+      acceptable_range = [1.55486, 1.55486] (span of injected values measured; the best channel_b.span was at 1.554)
+      ROUND 1 PENDING_REQUEST  low=1.554861946 high=1.554861946  gap=None  constrainable=False
+  --- vref: reference -> channel_a
+      sim_007 vref=0.540702 (low)  channel_a.span=213.37050999999985  recomputed=False
+      sim_008 vref=0.60078 (current)  channel_a.span=475.89261999999997  recomputed=False
+      sim_009 vref=0.660858 (high)  channel_a.span=835.8482139999999  recomputed=False
+      acceptable_range = [0.660858, 0.660858] (span of injected values measured; the best channel_a.span was at 0.660)
+      ROUND 1 PENDING_REQUEST  low=0.6608579923 high=0.6608579923  gap=None  constrainable=False
+  --- vref: reference -> channel_b
+      sim_010 vref=0.540702 (low)  channel_b.span=216.61777999999998  recomputed=False
+      sim_011 vref=0.60078 (current)  channel_b.span=463.47225999999984  recomputed=False
+      sim_012 vref=0.660858 (high)  channel_b.span=791.2894799999999  recomputed=False
+      acceptable_range = [0.660858, 0.660858] (span of injected values measured; the best channel_b.span was at 0.660)
+      ROUND 1 PENDING_REQUEST  low=0.6608579923 high=0.6608579923  gap=None  constrainable=False
+  --- vref: reference -> shared_bias+channel_c
+      sim_013 vref=0.540702 (low)  channel_c.span=213.30724  recomputed=False
+      sim_014 vref=0.60078 (current)  channel_c.span=462.7880799999999  recomputed=False
+      sim_015 vref=0.660858 (high)  channel_c.span=797.4246600000001  recomputed=False
+      acceptable_range = [0.660858, 0.660858] (span of injected values measured; the best channel_c.span was at 0.660)
+      ROUND 1 PENDING_REQUEST  low=0.6608579923 high=0.6608579923  gap=None  constrainable=False
+  5 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 9.6s  parsed=True
+    shared_bias+channel_c  RUN  [coordinator]  A prior positive improvement from shared_bias and a new coalition targeting the failing span spec provide stro
+        cited: ['POSITIVE', 'V_standalone', 'channel_c.span', 'round 1', 'span_mV_min']
+    reference              RUN  [coordinator]  Current repair opportunity: the coalition can affect the startup time that is currently out of spec.
+        cited: ['V_standalone', 'reference.startup', 'tstart_us_max']
+    channel_a              SKIP [coordinator]  Skipping because the previous intervention produced no parameter change and no improvement, and there is no ne
+        cited: ['V_standalone', 'channel_a.span', 'no parameter']
+    channel_b              SKIP [coordinator]  Skipping for the same reason as channel_a: no prior improvement and no new repair hypothesis.
+        cited: ['V_standalone', 'channel_b.span', 'no parameter']
+  RUN ['shared_bias+channel_c', 'reference']   SKIP ['channel_a', 'channel_b']   planned 30.778 AES, skipped 9.186 AES
+
+=== STAGE 5  Local BO for EVERY coalition  (SKIP: ['channel_a', 'channel_b'])
+    [fullBO] eval=172 AES=209.9 n_met=9/11 mean=0.043949 worst=0.372559 cons=0 feas=None incumbent=9/11 *IMPROVED*
+    [fullBO] eval=173 AES=211.7 n_met=9/11 mean=0.043526 worst=0.372660 cons=0 feas=None incumbent=9/11 *IMPROVED*
+    [fullBO] eval=175 AES=214.5 n_met=9/11 mean=0.043931 worst=0.372655 cons=0 feas=None incumbent=9/11
+    shared_bias+channel_c dim=15  J_local 0.131262 -> 0.00160899  changed=7  init 6p/2g  OPTIMIZED improved=True  AES 9.593 of 11.593 planned local
+        term {"metric": "inl_lsb_max", "value": 0.006752272983411969, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "dnl_lsb_max", "value": 0.00012620559242082496, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "match_mV_max", "value": 13.104380000000162, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "pwr_uW_max", "value": 985.017519, "term": 0.0, "use": "constraint", "recomputed": false}
+    reference            dim=11  J_local 0.372551 -> 0.358264  changed=2  init 6p/2g  OPTIMIZED improved=True  AES 7.000 of 8.000 planned local
+        term {"metric": "tstart_us_max", "value": 3.281262, "term": 0.37255059438282195, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_min", "value": 600.779993, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_max", "value": 600.779993, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "line_mV_max", "value": 5.88563761, "term": 0.0, "use": "constraint", "recomputed": false}
+    channel_a            SKIP -- 0 simulations (4.5928 AES not spent): Skipping because the previous intervention produced no parameter change and no improvement
+    channel_b            SKIP -- 0 simulations (4.5928 AES not spent): Skipping for the same reason as channel_a: no prior improvement and no new repair hypothes
+  local search dimensions sum = 26 / 44  (2 coalition(s) SKIPped, so the searched dimensions are deliberately below the partition total)
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    V_standalone(shared_bias+channel_c) = -1.057053   8/11 mean=0.11009 cache_hit=False  eval 198  patch fa0896ce5a6b vs x_t f53631c2e570 (7 params differ)  AES 1.000
+        CROSS_SPEC_TRADEOFF: responsibility specs ['tstart_us_max'] improved, compensation needed for ['dnl_lsb_max', 'inl_lsb_max', 'line_mV_max', 'match_mV_max', 'psrr_dB_min', 'pwr_uW_max', 'vout_fs_V_min', 'vref_mV_max']
+    V_standalone(reference           ) = -0.9928918   8/11 mean=0.03628116 cache_hit=True  eval 199  patch 412bfa737981 vs x_t f53631c2e570 (2 params differ)  AES 0.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 9/11 mean=0.04397112  V=+0  improved=False
+    LOO shared_bias  reverted 2 params to x_t -> contribution +2.292774e-05
+    LOO channel_c    reverted 5 params to x_t -> contribution -1.05709
+    shared_bias+channel_c  diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    reference              diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+  experience ledger: {'local_samples': 117, 'intervention_history': 10, 'interface_history': 15, 'coordinator_history': 2, 'interactions': 0, 'sign_flips': 0}
+
+  SKIP accounting: planned 30.778 AES, actual local+patch 4.592 AES, skipped 9.186 AES -> 9.186 AES returned to the Full BO segment
+
+=== STAGE 7  persistent 54-D Full BO segment
+    segment budget 70 + 9.186 returned = 79.186 AES (same optimizer, same dataset, no reset)
+    [fullBO] eval=198 AES=238.7 n_met=9/11 mean=0.031786 worst=0.321966 cons=0 feas=None incumbent=9/11 *IMPROVED*
+    [fullBO] eval=200 AES=240.7 n_met=7/11 mean=0.093591 worst=0.436558 cons=0 feas=None incumbent=9/11
+    [fullBO] eval=225 AES=265.7 n_met=8/11 mean=0.067677 worst=0.489251 cons=0 feas=None incumbent=9/11
+    [fullBO] eval=242 AES=282.7 n_met=10/11 mean=0.024311 worst=0.267422 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=250 AES=290.7 n_met=8/11 mean=0.045265 worst=0.361456 cons=0 feas=None incumbent=10/11
+    [fullBO] segment 'coop_r3': +79 evals (GP train 202, gp iters 79), incumbent 9 -> 10
+    +79 evaluations, 79 BO iterations over all 44 parameters (GP train 202, tr_continued=True)
+    incumbent now eval 258 (full_bo)  10/11  mean=0.02431109
+    Full BO resets=0  one_dataset=True  observations=281
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=split  proposed=['shared_bias', 'reference', 'channel_c+channel_a', 'channel_b']
+    reason: Separate channel_c (the main source of negative system impact) from shared_bias, keep reference alone to preserve its improvements on failing specs, a
+    next partition ['shared_bias', 'reference', 'channel_c+channel_a', 'channel_b']  valid=True  total_dim=44
+
+==============================================================================
+### ROUND 4   partition ['shared_bias', 'reference', 'channel_c+channel_a', 'channel_b']
+  x_t = Full BO eval 258 (full_bo)  10/11  mean=0.02431109   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={shared_bias: 6, reference: 11, channel_c+channel_a: 18, channel_b: 9}  total=44/44
+    shared_bias          internal=[]  in=[]  out=['gcasc', 'gcasc', 'gcasc']
+    reference            internal=[]  in=[]  out=['vref', 'vref', 'vref']
+    channel_c+channel_a  internal=[]  in=['vref', 'vref', 'gcasc', 'gcasc']  out=[]
+    channel_b            internal=[]  in=['vref', 'gcasc']  out=[]
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vref": 0.621515, "gcasc": 1.409252})
+    shared_bias          mode=single_block
+    reference            mode=single_block
+    channel_c+channel_a  mode=per_block_with_internal_injection
+      [channel_c] gcasc_ideal 1.41487 -> 1.40925236  (gcasc)
+      [channel_c] vref_ideal 0.71746 -> 0.6215148349999999  (vref)
+      [channel_a] gcasc_ideal 1.41487 -> 1.40925236  (gcasc)
+      [channel_a] vref_ideal 0.71746 -> 0.6215148349999999  (vref)
+    channel_b            mode=single_block
+      [channel_b] gcasc_ideal 1.41487 -> 1.40925236  (gcasc)
+      [channel_b] vref_ideal 0.71746 -> 0.6215148349999999  (vref)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 4.7s  parsed=yes
+    shared_bias          active=['shared_bias.inl']
+    reference            active=['reference.startup']
+    channel_c+channel_a  active=['channel_a.inl']
+    channel_b            active=['channel_b.inl']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['channel_a', 'channel_b', 'channel_c', 'reference', 'shared_bias'])
+  LLM gpt-oss:120b 7.0s  parsed=yes
+    shared_bias            capability ['dnl_lsb_max', 'inl_lsb_max', 'match_mV_max', 'pwr_uW_max']
+        proposed  ['tstart_us_max']
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        excluded tstart_us_max        [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        guard condition inl_lsb_max          max 0.15  <- shared_bias.inl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition dnl_lsb_max          max 0.05  <- shared_bias.dnl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition match_mV_max         max 25.0  <- shared_bias.match_mV_max (identity, rel_err 0.0, USABLE)
+        guard condition pwr_uW_max           max 2300.0  <- shared_bias.pwr_uW_max (identity, rel_err 0.0, USABLE)
+        guards (all capability) ['inl_lsb_max', 'dnl_lsb_max', 'match_mV_max', 'pwr_uW_max']
+    reference              capability ['line_mV_max', 'psrr_dB_min', 'tstart_us_max', 'vref_mV_max', 'vref_mV_min']
+        proposed  ['tstart_us_max']
+        validated ['tstart_us_max']
+        responsibility tstart_us_max        [DIRECT] {'owners': ['reference']}
+        respo condition tstart_us_max        max 1.5  <- reference.tstart_us (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_min          min 600.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_max          max 770.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition line_mV_max          max 6.0  <- reference.line_mV (identity, rel_err 0.0, USABLE)
+        guard condition psrr_dB_min          min 34.0  <- reference.psrr_dB (identity, rel_err 0.0, USABLE)
+        guards (all capability) ['vref_mV_min', 'vref_mV_max', 'line_mV_max', 'psrr_dB_min']
+    channel_c+channel_a    capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition span_mV_min          min 600.0  <- channel_c.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_c.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['span_mV_min', 'vout_fs_V_min']
+    channel_b              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition span_mV_min          min 600.0  <- channel_b.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_b.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['span_mV_min', 'vout_fs_V_min']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- gcasc: shared_bias -> channel_c+channel_a
+      sim_001 gcasc=1.26833 (low)  channel_a.inl=0.007664312276854589  recomputed=False
+      sim_002 gcasc=1.40925 (current)  channel_a.inl=0.008113896967443433  recomputed=False
+      sim_003 gcasc=1.55018 (high)  channel_a.inl=0.009109939635335802  recomputed=False
+      acceptable_range = [1.26833, 1.26833] (span of injected values measured; the best channel_a.inl was at 1.2683)
+      ROUND 1 PENDING_REQUEST  low=1.268327124 high=1.268327124  gap=None  constrainable=False
+  --- gcasc: shared_bias -> channel_b
+      sim_004 gcasc=1.26833 (low)  channel_b.inl=0.006380269919490392  recomputed=False
+      sim_005 gcasc=1.40925 (current)  channel_b.inl=0.006783740597164229  recomputed=False
+      sim_006 gcasc=1.55018 (high)  channel_b.inl=0.007675679870594803  recomputed=False
+      acceptable_range = [1.26833, 1.26833] (span of injected values measured; the best channel_b.inl was at 1.2683)
+      ROUND 1 PENDING_REQUEST  low=1.268327124 high=1.268327124  gap=None  constrainable=False
+  --- gcasc: shared_bias -> channel_c+channel_a
+      ROUND 1 NO_EVIDENCE  low=None high=None  gap=None  constrainable=False
+  --- vref: reference -> channel_c+channel_a
+      sim_007 vref=0.559363 (low)  channel_a.inl=0.004691170709690839  recomputed=False
+      sim_008 vref=0.621515 (current)  channel_a.inl=0.008113896967443433  recomputed=False
+      sim_009 vref=0.683666 (high)  channel_a.inl=0.11857963700688225  recomputed=False
+      acceptable_range = [0.559363, 0.559363] (span of injected values measured; the best channel_a.inl was at 0.5593)
+      ROUND 1 PENDING_REQUEST  low=0.5593633514999999 high=0.5593633514999999  gap=None  constrainable=False
+  --- vref: reference -> channel_b
+      sim_010 vref=0.559363 (low)  channel_b.inl=0.004019995042301514  recomputed=False
+      sim_011 vref=0.621515 (current)  channel_b.inl=0.006783740597164229  recomputed=False
+      sim_012 vref=0.683666 (high)  channel_b.inl=0.09582254000281512  recomputed=False
+      acceptable_range = [0.559363, 0.559363] (span of injected values measured; the best channel_b.inl was at 0.5593)
+      ROUND 1 PENDING_REQUEST  low=0.5593633514999999 high=0.5593633514999999  gap=None  constrainable=False
+  --- vref: reference -> channel_c+channel_a
+      ROUND 1 NO_EVIDENCE  low=None high=None  gap=None  constrainable=False
+  6 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 12.7s  parsed=True
+    shared_bias            RUN  [coordinator]  Positive history (A) shows a measurable full‑system improvement, justifying a local BO.
+        cited: ['POSITIVE', 'V_standalone', 'shared_bias.inl']
+    reference              RUN  [coordinator]  Current repair opportunity (D): the failing startup time is directly tied to the coalition's active metric.
+        cited: ['reference.startup', 'tstart_us_max']
+    channel_c+channel_a    SKIP [coordinator]  Lacks positive history, trade‑off, or repair evidence; therefore skipping is justified.
+        cited: ['V_standalone', 'channel_a.inl']
+    channel_b              SKIP [coordinator]  SKIP per rule A: previous intervention changed nothing and metric/context remain unchanged.
+        cited: ['V_standalone', 'no parameter', 'parameter movement']
+  RUN ['shared_bias', 'reference']   SKIP ['channel_c+channel_a', 'channel_b']   planned 30.778 AES, skipped 12.778 AES
+
+=== STAGE 5  Local BO for EVERY coalition  (SKIP: ['channel_c+channel_a', 'channel_b'])
+    [fullBO] eval=265 AES=310.5 n_met=10/11 mean=0.024288 worst=0.267168 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    shared_bias          dim= 6  J_local 0.0086941 -> 0.00863353  changed=1  init 6p/2g  OPTIMIZED improved=True  AES 7.000 of 8.000 planned local
+        term {"metric": "inl_lsb_max", "value": 0.008770347534255386, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "dnl_lsb_max", "value": 0.00021206197967971185, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "match_mV_max", "value": 8.948639999999841, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "pwr_uW_max", "value": 1224.526095, "term": 0.0, "use": "constraint", "recomputed": false}
+    [fullBO] eval=275 AES=320.5 n_met=8/11 mean=0.090494 worst=0.643200 cons=0 feas=None incumbent=10/11
+    reference            dim=11  J_local 0.267422 -> 0.267422  changed=0  init 6p/2g  OPTIMIZED improved=False  AES 7.000 of 8.000 planned local
+        term {"metric": "tstart_us_max", "value": 2.595127, "term": 0.2674219871569307, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_min", "value": 621.514835, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_max", "value": 621.514835, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "line_mV_max", "value": 5.49242408, "term": 0.0, "use": "constraint", "recomputed": false}
+    channel_c+channel_a  SKIP -- 0 simulations (8.1856 AES not spent): Lacks positive history, trade‑off, or repair evidence; therefore skipping is justified.
+    channel_b            SKIP -- 0 simulations (4.5928 AES not spent): SKIP per rule A: previous intervention changed nothing and metric/context remain unchanged
+  local search dimensions sum = 17 / 44  (2 coalition(s) SKIPped, so the searched dimensions are deliberately below the partition total)
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    V_standalone(shared_bias         ) = +1.565535e-06   10/11 mean=0.02430945 cache_hit=True  eval 297  patch a0be8681b437 vs x_t 36f702348284 (1 params differ)  AES 0.000
+    V_standalone(reference           ) = +0   10/11 mean=0.02431109 cache_hit=True  eval 298  patch 36f702348284 vs x_t 36f702348284 (0 params differ)  AES 0.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): ['shared_bias']
+    shared_bias          standalone +1.565535e-06  conditional +1.565535e-06  ACCEPT  (n_met unchanged at 10, mean_violation fell 0.0243111 -> 0.0243094)
+    accepted patch set: ['shared_bias']
+    x_agent_t (1 accepted patch(es)) 10/11 mean=0.02430945  V=+1.565535e-06  improved=True
+    shared_bias            diagnostic_case=POSITIVE  (V_standalone = +1.565535e-06 > 0)
+    reference              diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+  experience ledger: {'local_samples': 135, 'intervention_history': 12, 'interface_history': 21, 'coordinator_history': 3, 'interactions': 0, 'sign_flips': 0}
+
+  SKIP accounting: planned 30.778 AES, actual local+patch 0.000 AES, skipped 12.778 AES -> 12.778 AES returned to the Full BO segment
+
+=== STAGE 7  persistent 54-D Full BO segment
+    segment budget 70 + 12.778 returned = 82.778 AES (same optimizer, same dataset, no reset)
+    [fullBO] eval=300 AES=345.5 n_met=7/11 mean=0.116225 worst=0.591594 cons=0 feas=None incumbent=10/11
+    [fullBO] eval=325 AES=370.5 n_met=8/11 mean=0.089667 worst=0.666589 cons=0 feas=None incumbent=10/11
+    [fullBO] eval=350 AES=395.5 n_met=8/11 mean=0.042258 worst=0.279306 cons=0 feas=None incumbent=10/11
+    [fullBO] segment 'coop_r4': +82 evals (GP train 300, gp iters 82), incumbent 10 -> 10
+    +82 evaluations, 82 BO iterations over all 44 parameters (GP train 300, tr_continued=True)
+    incumbent now eval 282 (coop_local)  10/11  mean=0.02428802
+    Full BO resets=0  one_dataset=True  observations=382
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=regroup  proposed=['shared_bias+channel_a', 'reference+channel_b', 'channel_c']
+    reason: Combine shared_bias with channel_a to exploit its pending gcasc interface while keeping its proven positive direction; pair reference with channel_b t
+    next partition ['shared_bias+channel_a', 'reference+channel_b', 'channel_c']  valid=True  total_dim=44
+
+==============================================================================
+### ROUND 5   partition ['shared_bias+channel_a', 'reference+channel_b', 'channel_c']
+  x_t = Full BO eval 282 (coop_local)  10/11  mean=0.02428802   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={shared_bias+channel_a: 15, reference+channel_b: 20, channel_c: 9}  total=44/44
+    shared_bias+channel_a internal=['shared_bias->channel_a[gcasc]']  in=['vref']  out=['gcasc', 'gcasc']
+    reference+channel_b  internal=['reference->channel_b[vref]']  in=['gcasc']  out=['vref', 'vref']
+    channel_c            internal=[]  in=['vref', 'gcasc']  out=[]
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vref": 0.621515, "gcasc": 1.441152})
+    shared_bias+channel_a mode=per_block_with_internal_injection  internal=['shared_bias->channel_a[gcasc]']
+      [channel_a] gcasc_ideal 1.41487 -> 1.44115219  (gcasc)
+      [channel_a] vref_ideal 0.71746 -> 0.6215148349999999  (vref)
+    reference+channel_b  mode=per_block_with_internal_injection  internal=['reference->channel_b[vref]']
+      [channel_b] gcasc_ideal 1.41487 -> 1.44115219  (gcasc)
+      [channel_b] vref_ideal 0.71746 -> 0.6215148349999999  (vref)
+    channel_c            mode=single_block
+      [channel_c] gcasc_ideal 1.41487 -> 1.44115219  (gcasc)
+      [channel_c] vref_ideal 0.71746 -> 0.6215148349999999  (vref)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 8.8s  parsed=yes
+    shared_bias+channel_a active=['channel_a.inl']
+    reference+channel_b  active=['reference.startup']
+    channel_c            active=['channel_c.span']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['channel_a', 'channel_b', 'channel_c', 'reference', 'shared_bias'])
+  LLM gpt-oss:120b 8.4s  parsed=yes
+    shared_bias+channel_a  capability ['dnl_lsb_max', 'inl_lsb_max', 'match_mV_max', 'pwr_uW_max', 'span_mV_min', 'vout_fs_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition inl_lsb_max          max 0.15  <- shared_bias.inl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition dnl_lsb_max          max 0.05  <- shared_bias.dnl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition match_mV_max         max 25.0  <- shared_bias.match_mV_max (identity, rel_err 0.0, USABLE)
+        guard condition pwr_uW_max           max 2300.0  <- shared_bias.pwr_uW_max (identity, rel_err 0.0, USABLE)
+        guard condition span_mV_min          min 600.0  <- channel_a.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_a.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['inl_lsb_max', 'dnl_lsb_max', 'match_mV_max', 'pwr_uW_max', 'span_mV_min', 'vout_fs_V_min']
+    reference+channel_b    capability ['line_mV_max', 'psrr_dB_min', 'span_mV_min', 'tstart_us_max', 'vout_fs_V_min', 'vref_mV_max', 'vref_mV_min']
+        proposed  ['tstart_us_max']
+        validated ['tstart_us_max']
+        responsibility tstart_us_max        [DIRECT] {'owners': ['reference']}
+        respo condition tstart_us_max        max 1.5  <- reference.tstart_us (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_min          min 600.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_max          max 770.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition line_mV_max          max 6.0  <- reference.line_mV (identity, rel_err 0.0, USABLE)
+        guard condition psrr_dB_min          min 34.0  <- reference.psrr_dB (identity, rel_err 0.0, USABLE)
+        guard condition span_mV_min          min 600.0  <- channel_b.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_b.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['vref_mV_min', 'vref_mV_max', 'line_mV_max', 'psrr_dB_min', 'span_mV_min', 'vout_fs_V_min']
+    channel_c              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition span_mV_min          min 600.0  <- channel_c.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_c.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['span_mV_min', 'vout_fs_V_min']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- gcasc: shared_bias+channel_a -> reference+channel_b
+      ROUND 1 NO_EVIDENCE  low=None high=None  gap=None  constrainable=False
+  --- gcasc: shared_bias+channel_a -> channel_c
+      sim_001 gcasc=1.29704 (low)  channel_c.span=590.0138  recomputed=False
+      sim_002 gcasc=1.44115 (current)  channel_c.span=601.1984299999999  recomputed=False
+      sim_003 gcasc=1.58527 (high)  channel_c.span=612.1656099999999  recomputed=False
+      acceptable_range = [1.58527, 1.58527] (span of injected values measured; the best channel_c.span was at 1.585)
+      ROUND 1 PENDING_REQUEST  low=1.585267409 high=1.585267409  gap=None  constrainable=False
+  --- vref: reference+channel_b -> shared_bias+channel_a
+      sim_004 vref=0.559363 (low)  channel_a.inl=0.004738296067037184  recomputed=False
+      sim_005 vref=0.621515 (current)  channel_a.inl=0.008268368820740973  recomputed=False
+      sim_006 vref=0.683666 (high)  channel_a.inl=0.1382086033424779  recomputed=False
+      acceptable_range = [0.559363, 0.559363] (span of injected values measured; the best channel_a.inl was at 0.5593)
+      ROUND 1 PENDING_REQUEST  low=0.5593633514999999 high=0.5593633514999999  gap=None  constrainable=False
+  --- vref: reference+channel_b -> channel_c
+      sim_007 vref=0.559363 (low)  channel_c.span=292.9672299999999  recomputed=False
+      sim_008 vref=0.621515 (current)  channel_c.span=601.1984299999999  recomputed=False
+      sim_009 vref=0.683666 (high)  channel_c.span=994.062302  recomputed=False
+      acceptable_range = [0.683666, 0.683666] (span of injected values measured; the best channel_c.span was at 0.683)
+      ROUND 1 PENDING_REQUEST  low=0.6836663184999999 high=0.6836663184999999  gap=None  constrainable=False
+  4 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 7.1s  parsed=True
+    shared_bias+channel_a  RUN  [coordinator]  Positive history (member block produced a positive V_standalone) satisfies criterion A, and the grouping is ne
+        cited: ['POSITIVE', 'V_standalone', 'round 4']
+    reference+channel_b    RUN  [coordinator]  Current repair opportunity: the metric targets the spec that is currently out of spec, satisfying criterion D.
+        cited: ['reference.startup', 'tstart_us_max']
+    channel_c              SKIP [coordinator]  No positive history, no trade‑off, no mismatch change, and no metric tied to the failing spec; therefore skipp
+        cited: ['V_standalone', 'no parameter']
+  RUN ['shared_bias+channel_a', 'reference+channel_b']   SKIP ['channel_c']   planned 29.778 AES, skipped 4.593 AES
+
+=== STAGE 5  Local BO for EVERY coalition  (SKIP: ['channel_c'])
+    [fullBO] eval=362 AES=412.3 n_met=10/11 mean=0.024285 worst=0.267134 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    shared_bias+channel_a dim=15  J_local 0.0147786 -> 0.010264  changed=6  init 6p/2g  OPTIMIZED improved=True  AES 9.593 of 11.593 planned local
+        term {"metric": "inl_lsb_max", "value": 0.008966985077442709, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "dnl_lsb_max", "value": 0.0002239747784359425, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "match_mV_max", "value": 9.040399999999977, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "pwr_uW_max", "value": 1230.1267608, "term": 0.0, "use": "constraint", "recomputed": false}
+    reference+channel_b  dim=20  J_local 0.273393 -> 0.273393  changed=0  init 6p/2g  OPTIMIZED improved=False  AES 10.593 of 11.593 planned local
+        term {"metric": "tstart_us_max", "value": 2.593709, "term": 0.26716823301314285, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_min", "value": 621.514835, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_max", "value": 621.514835, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "line_mV_max", "value": 5.49242408, "term": 0.0, "use": "constraint", "recomputed": false}
+    channel_c            SKIP -- 0 simulations (4.5928 AES not spent): No positive history, no trade‑off, no mismatch change, and no metric tied to the failing s
+  local search dimensions sum = 35 / 44  (1 coalition(s) SKIPped, so the searched dimensions are deliberately below the partition total)
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    V_standalone(shared_bias+channel_a) = -2.955004e-05   10/11 mean=0.02431903 cache_hit=False  eval 398  patch dacb950cfb36 vs x_t 894035f65693 (6 params differ)  AES 1.000
+    V_standalone(reference+channel_b ) = +0   10/11 mean=0.02428802 cache_hit=True  eval 399  patch 894035f65693 vs x_t 894035f65693 (0 params differ)  AES 0.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 10/11 mean=0.02428802  V=+0  improved=False
+    [fullBO] eval=375 AES=431.3 n_met=10/11 mean=0.024317 worst=0.267487 cons=0 feas=None incumbent=10/11
+    LOO shared_bias  reverted 4 params to x_t -> contribution -1.968058e-06
+    [fullBO] eval=375 AES=431.3 n_met=10/11 mean=0.024290 worst=0.267190 cons=0 feas=None incumbent=10/11
+    LOO channel_a    reverted 2 params to x_t -> contribution -2.76422e-05
+    shared_bias+channel_a  diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    reference+channel_b    diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+  experience ledger: {'local_samples': 171, 'intervention_history': 14, 'interface_history': 25, 'coordinator_history': 4, 'interactions': 0, 'sign_flips': 0}
+
+  SKIP accounting: planned 29.778 AES, actual local+patch 8.185 AES, skipped 4.593 AES -> 4.593 AES returned to the Full BO segment
+
+=== STAGE 7  persistent 54-D Full BO segment
+    segment budget 70 + 4.593 returned = 62.713 AES (same optimizer, same dataset, no reset)
+    [fullBO] eval=387 AES=443.3 n_met=10/11 mean=0.017846 worst=0.196309 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=400 AES=456.3 n_met=9/11 mean=0.072583 worst=0.553077 cons=0 feas=None incumbent=10/11
+    [fullBO] eval=425 AES=481.3 n_met=8/11 mean=0.069569 worst=0.464988 cons=0 feas=None incumbent=10/11
+    [fullBO] segment 'coop_r5': +62 evals (GP train 402, gp iters 62), incumbent 10 -> 10
+    +62 evaluations, 62 BO iterations over all 44 parameters (GP train 402, tr_continued=True)
+    incumbent now eval 413 (full_bo)  10/11  mean=0.01784627
+    Full BO resets=0  one_dataset=True  observations=464
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=split  proposed=['shared_bias', 'channel_a', 'reference', 'channel_b', 'channel_c']
+    reason: The shared_bias+channel_a coalition showed local improvement but degraded the full circuit (tstart_us_max), indicating a local‑system mismatch; separa
+    next partition ['shared_bias', 'channel_a', 'reference', 'channel_b', 'channel_c']  valid=True  total_dim=44
+
+==============================================================================
+### ROUND 6   partition ['shared_bias', 'channel_a', 'reference', 'channel_b', 'channel_c']
+  x_t = Full BO eval 413 (full_bo)  10/11  mean=0.01784627   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={shared_bias: 6, channel_a: 9, reference: 11, channel_b: 9, channel_c: 9}  total=44/44
+    shared_bias          internal=[]  in=[]  out=['gcasc', 'gcasc', 'gcasc']
+    channel_a            internal=[]  in=['vref', 'gcasc']  out=[]
+    reference            internal=[]  in=[]  out=['vref', 'vref', 'vref']
+    channel_b            internal=[]  in=['vref', 'gcasc']  out=[]
+    channel_c            internal=[]  in=['vref', 'gcasc']  out=[]
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vref": 0.628049, "gcasc": 1.418234})
+    shared_bias          mode=single_block
+    channel_a            mode=single_block
+      [channel_a] gcasc_ideal 1.41487 -> 1.41823394  (gcasc)
+      [channel_a] vref_ideal 0.71746 -> 0.6280491060000001  (vref)
+    reference            mode=single_block
+    channel_b            mode=single_block
+      [channel_b] gcasc_ideal 1.41487 -> 1.41823394  (gcasc)
+      [channel_b] vref_ideal 0.71746 -> 0.6280491060000001  (vref)
+    channel_c            mode=single_block
+      [channel_c] gcasc_ideal 1.41487 -> 1.41823394  (gcasc)
+      [channel_c] vref_ideal 0.71746 -> 0.6280491060000001  (vref)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 16.5s  parsed=yes
+    shared_bias          active=['shared_bias.inl']
+    channel_a            active=['channel_a.power']
+    reference            active=['reference.startup']
+    channel_b            active=['channel_b.power']
+    channel_c            active=['channel_c.power']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['channel_a', 'channel_b', 'channel_c', 'reference', 'shared_bias'])
+  LLM gpt-oss:120b 20.6s  parsed=yes
+    shared_bias            capability ['dnl_lsb_max', 'inl_lsb_max', 'match_mV_max', 'pwr_uW_max']
+        proposed  ['tstart_us_max']
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        excluded tstart_us_max        [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        guard condition inl_lsb_max          max 0.15  <- shared_bias.inl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition dnl_lsb_max          max 0.05  <- shared_bias.dnl_lsb_max (identity, rel_err 0.0, USABLE)
+        guard condition match_mV_max         max 25.0  <- shared_bias.match_mV_max (identity, rel_err 0.0, USABLE)
+        guard condition pwr_uW_max           max 2300.0  <- shared_bias.pwr_uW_max (identity, rel_err 0.0, USABLE)
+        guards (all capability) ['inl_lsb_max', 'dnl_lsb_max', 'match_mV_max', 'pwr_uW_max']
+    channel_a              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition span_mV_min          min 600.0  <- channel_a.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_a.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['span_mV_min', 'vout_fs_V_min']
+    reference              capability ['line_mV_max', 'psrr_dB_min', 'tstart_us_max', 'vref_mV_max', 'vref_mV_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition vref_mV_min          min 600.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition vref_mV_max          max 770.0  <- reference.vref_mV (identity, rel_err 0.0, USABLE)
+        guard condition line_mV_max          max 6.0  <- reference.line_mV (identity, rel_err 0.0, USABLE)
+        guard condition psrr_dB_min          min 34.0  <- reference.psrr_dB (identity, rel_err 0.0, USABLE)
+        guard condition tstart_us_max        max 1.5  <- reference.tstart_us (identity, rel_err 0.0, USABLE)
+        guards (all capability) ['vref_mV_min', 'vref_mV_max', 'line_mV_max', 'psrr_dB_min', 'tstart_us_max']
+    channel_b              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition span_mV_min          min 600.0  <- channel_b.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_b.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['span_mV_min', 'vout_fs_V_min']
+    channel_c              capability ['span_mV_min', 'vout_fs_V_min']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition span_mV_min          min 600.0  <- channel_c.span_mV (identity, rel_err 0.0429, USABLE)
+        guard condition vout_fs_V_min        min 0.55  <- channel_c.vout_fs (identity, rel_err 0.0568, USABLE)
+        guards (all capability) ['span_mV_min', 'vout_fs_V_min']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- gcasc: shared_bias -> channel_a
+      sim_001 gcasc=1.27641 (low)  channel_a.power=364.6156986  recomputed=False
+      sim_002 gcasc=1.41823 (current)  channel_a.power=371.280078  recomputed=False
+      sim_003 gcasc=1.56006 (high)  channel_a.power=377.75692979999997  recomputed=False
+      acceptable_range = [1.27641, 1.27641] (span of injected values measured; the best channel_a.power was at 1.27)
+      ROUND 1 PENDING_REQUEST  low=1.276410546 high=1.276410546  gap=None  constrainable=False
+  --- gcasc: shared_bias -> channel_b
+      sim_004 gcasc=1.27641 (low)  channel_b.power=404.1329688  recomputed=False
+      sim_005 gcasc=1.41823 (current)  channel_b.power=411.2434674  recomputed=False
+      sim_006 gcasc=1.56006 (high)  channel_b.power=418.19084100000003  recomputed=False
+      acceptable_range = [1.27641, 1.27641] (span of injected values measured; the best channel_b.power was at 1.27)
+      ROUND 1 PENDING_REQUEST  low=1.276410546 high=1.276410546  gap=None  constrainable=False
+  --- gcasc: shared_bias -> channel_c
+      sim_007 gcasc=1.27641 (low)  channel_c.power=373.0443318  recomputed=False
+      sim_008 gcasc=1.41823 (current)  channel_c.power=380.01723300000003  recomputed=False
+      sim_009 gcasc=1.56006 (high)  channel_c.power=386.84104019999995  recomputed=False
+      acceptable_range = [1.27641, 1.27641] (span of injected values measured; the best channel_c.power was at 1.27)
+      ROUND 1 PENDING_REQUEST  low=1.276410546 high=1.276410546  gap=None  constrainable=False
+  --- vref: reference -> channel_a
+      sim_010 vref=0.565244 (low)  channel_a.power=180.9541908  recomputed=False
+      sim_011 vref=0.628049 (current)  channel_a.power=371.280078  recomputed=False
+      sim_012 vref=0.690854 (high)  channel_a.power=613.2113585999999  recomputed=False
+      acceptable_range = [0.565244, 0.565244] (span of injected values measured; the best channel_a.power was at 0.56)
+      ROUND 1 PENDING_REQUEST  low=0.5652441954 high=0.5652441954  gap=None  constrainable=False
+  --- vref: reference -> channel_b
+      sim_013 vref=0.565244 (low)  channel_b.power=213.6498102  recomputed=False
+      sim_014 vref=0.628049 (current)  channel_b.power=411.2434674  recomputed=False
+      sim_015 vref=0.690854 (high)  channel_b.power=652.7469132  recomputed=False
+      acceptable_range = [0.565244, 0.565244] (span of injected values measured; the best channel_b.power was at 0.56)
+      ROUND 1 PENDING_REQUEST  low=0.5652441954 high=0.5652441954  gap=None  constrainable=False
+  --- vref: reference -> channel_c
+      sim_016 vref=0.565244 (low)  channel_c.power=191.6062938  recomputed=False
+      sim_017 vref=0.628049 (current)  channel_c.power=380.01723300000003  recomputed=False
+      sim_018 vref=0.690854 (high)  channel_c.power=613.9724562  recomputed=False
+      acceptable_range = [0.565244, 0.565244] (span of injected values measured; the best channel_c.power was at 0.56)
+      ROUND 1 PENDING_REQUEST  low=0.5652441954 high=0.5652441954  gap=None  constrainable=False
+  6 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 32.4s  parsed=True
+    shared_bias            RUN  [coordinator]  Positive history (A) shows this coalition previously yielded a full‑system improvement, so a local BO is justi
+        cited: ['POSITIVE', 'V_standalone', 'round 4']
+    channel_a              SKIP [coordinator]  No positive or trade‑off evidence and no current repair opportunity for the failing startup‑time spec.
+        cited: ['V_standalone', 'channel_a.power', 'tstart_us_max']
+    reference              RUN  [coordinator]  Current repair opportunity (D): improving startup time can reduce the tstart_us_max violation.
+        cited: ['reference.startup', 'tstart_us_max']
+    channel_b              SKIP [coordinator]  Lacks positive history, trade‑off, or repair relevance to the failing startup‑time spec.
+        cited: ['V_standalone', 'channel_b.power', 'tstart_us_max']
+    channel_c              SKIP [coordinator]  No evidence of system benefit or repair relevance; therefore skipping the local BO.
+        cited: ['V_standalone', 'channel_c.power', 'tstart_us_max']
+  RUN ['shared_bias', 'reference']   SKIP ['channel_a', 'channel_b', 'channel_c']   planned 31.778 AES, skipped 13.778 AES
+
+=== STAGE 5  Local BO for EVERY coalition  (SKIP: ['channel_a', 'channel_b', 'channel_c'])
+    shared_bias          dim= 6  J_local 0.0105593 -> 0.0105593  changed=0  init 6p/2g  OPTIMIZED improved=False  AES 0.000 of 8.000 planned local
+        term {"metric": "inl_lsb_max", "value": 0.010671943948593499, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "dnl_lsb_max", "value": 0.0003822603092160648, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "match_mV_max", "value": 20.179610000000025, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "pwr_uW_max", "value": 1248.4343466, "term": 0.0, "use": "constraint", "recomputed": false}
+    channel_a            SKIP -- 0 simulations (4.5928 AES not spent): No positive or trade‑off evidence and no current repair opportunity for the failing startu
+    reference            dim=11  J_local 0.886978 -> 0.886978  changed=0  init 6p/2g  OPTIMIZED improved=False  AES 0.000 of 8.000 planned local
+        term {"metric": "vref_mV_min", "value": 628.049106, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "vref_mV_max", "value": 628.049106, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "line_mV_max", "value": 5.70475049, "term": 0.0, "use": "constraint", "recomputed": false}
+        term {"metric": "psrr_dB_min", "value": 39.953663, "term": 0.0, "use": "constraint", "recomputed": false}
+    channel_b            SKIP -- 0 simulations (4.5928 AES not spent): Lacks positive history, trade‑off, or repair relevance to the failing startup‑time spec.
+    channel_c            SKIP -- 0 simulations (4.5928 AES not spent): No evidence of system benefit or repair relevance; therefore skipping the local BO.
+  local search dimensions sum = 17 / 44  (3 coalition(s) SKIPped, so the searched dimensions are deliberately below the partition total)
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    V_standalone(shared_bias         ) = +0   10/11 mean=0.01784627 cache_hit=True  eval 467  patch b6106978fd28 vs x_t b6106978fd28 (0 params differ)  AES 0.000
+    V_standalone(reference           ) = +0   10/11 mean=0.01784627 cache_hit=True  eval 468  patch b6106978fd28 vs x_t b6106978fd28 (0 params differ)  AES 0.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 10/11 mean=0.01784627  V=+0  improved=False
+    shared_bias            diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+    reference              diagnostic_case=UNRESOLVED  (the local search did not improve its own objective, so there is no local direction to judge against the system)
+  experience ledger: {'local_samples': 189, 'intervention_history': 16, 'interface_history': 31, 'coordinator_history': 5, 'interactions': 0, 'sign_flips': 0}
+
+  SKIP accounting: planned 31.778 AES, actual local+patch 0.000 AES, skipped 13.778 AES -> 0.000 AES returned to the Full BO segment
+
+=== STAGE 7  persistent 54-D Full BO segment
+    skipped: only 0.000 AES of segment room left
+    incumbent now eval 413 (full_bo)  10/11  mean=0.01784627
+    Full BO resets=0  one_dataset=True  observations=469
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=merge  proposed=['reference+channel_c', 'shared_bias', 'channel_a', 'channel_b']
+    reason: Merge reference with channel_c to explore their interface (reference->channel_c) which may impact the failing tstart_us_max spec, while keeping other 
+    next partition ['reference+channel_c', 'shared_bias', 'channel_a', 'channel_b']  valid=True  total_dim=44

@@ -1,0 +1,26 @@
+bgr_ldo_sar — composed BGR + LDO + SAR-slice power-and-conversion chain.
+
+This deck fuses two existing composed decks of this repo:
+
+  1. ../bgr_ldo_cascade/bgr_ldo_cascade_tt.cir
+     - BGR sub-block: github.com/silicon-vlsi/BGR_DESIGN_SKY130nm
+       (see ../bgr_ldo_cascade/NOTICE and ../bgr_silicon_vlsi/NOTICE for the
+       upstream attribution and license note).
+     - LDO sub-block: existing PPAAS LDO upstream
+       (netlist/ldo_cont_sky130_tt_2.0_27.cir).
+
+  2. ../sar3block/sar3block_cascade_tt.cir
+     - comparator (preamp + dynamic latch + buffers): iic-jku SKY130
+       SAR-ADC1 topology (see ../sar3block/NOTICE).
+     - refgen / CDAC: authored in this repo for the N=3 benchmark.
+
+Changes made in the fusion (2026-07-02):
+  - The SAR slice's supply rail is the LDO output vreg (was an ideal 1.8 V
+    VDD source); the SAR reference vref is regenerated from vreg.
+  - Clock/phase drivers are rail-referenced B-sources (high level = v(vreg)).
+  - Previously hard-coded device geometries exposed as .param sizing DOFs
+    (BGR startup W/multiplicity; refgen lengths; switch lengths; preamp
+    lengths, cross-coupled pair, NMOS latch legs; NOR latch widths/length;
+    buffer widths).  See the .cir header for the full list.
+  - One 4.4 ms transient (LDO startup + load/line sweeps + a 2-conversion
+    SAR burst at 4.3 ms) replaces the two separate transients.

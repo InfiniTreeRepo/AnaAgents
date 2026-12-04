@@ -1,0 +1,226 @@
+* L1 cascade: silicon-vlsi BGR (Sky130 LVT, 1.8 V) drives existing PPAAS LDO.
+* See ./NOTICE for upstream attribution and license note.
+*
+* Single deck, TT corner, 27 C, VDD nominal 1.8 V.  All W/L are bare numbers
+* in micrometers — the sky130 model library applies a 1u scale implicitly
+* (verified: bare `l=2 w=5` -> physical l=2e-6 w=5e-6 m).  This matches the
+* convention used by the upstream LDO testbench, so the LDO sub-block can be
+* dropped in verbatim from ldo_cont_sky130_tt_2.0_27.cir.
+*
+* Cascade-level meas.csv schema (4 specs via wrdata, idx columns ignored):
+*   col 1: line_reg_mV    |Vreg(VDD=1.62V) - Vreg(VDD=1.98V)|   [mV]
+*   col 3: load_reg_mV    |Vreg(IL_min)     - Vreg(IL_max)|      [mV]
+*   col 5: psrr_1kHz_lin  |V(vreg)/V(vdd)| at 1 kHz              [linear ratio]
+*   col 7: tstartup_ms    V(vreg) -> 0.95*Vreg_steady from 0 V   [ms]
+* CircuitClass `bgr_ldo_cascade` branch converts psrr_1kHz_lin to positive dB
+* via -20*log10(ratio) so YAML target_specs use positive PSRR thresholds.
+
+.lib "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice" tt
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+
+* ---------------- sizable PPAAS parameters (24 total) -----------------
+* BGR params (11, micrometers).  Bounds in YAML.
+.param W_MP_CORE=5
+.param L_MP_CORE=2
+.param W_MN_CORE=5
+.param L_MN_CORE=1
+.param W_MP_SU=5
+.param L_MP_SU=2
+.param L_MN_SU=7
+.param L_R1=7.8
+.param L_R2=7.8
+.param M_MP_CORE=4
+.param M_MN_CORE=8
+
+* LDO params (13).  PPAAS default init_params from ldo_sky130.yaml.
+.param W_M1=13
+.param L_M1=2
+.param W_M2=W_M1 L_M2=L_M1
+.param W_M3=80
+.param L_M3=0.5
+.param W_M4=W_M3 L_M4=L_M3
+.param W_M5=14.27
+.param L_M5=1.22
+.param W_pass=63.65
+.param L_pass=0.5
+.param M_pass=142
+.param Vb=1.37
+.param RFB=476.0
+.param CFB=0.83p
+.param CL=477p
+
+* ---------------- fixed parameters -----------------------------------
+.param vddh=1.8
+.param vddlo=1.62
+.param vddhi=1.98
+.param IL_min=10u
+.param IL_max=10m
+
+* ---------------- BGR core subcircuit --------------------------------
+* All W/L are bare micrometer numbers (sky130 lib applies 1u scale implicitly).
+.subckt bgr_sv vdd vss vref
+xmp1 net1 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_CORE w=W_MP_CORE m=M_MP_CORE
+xmp2 net2 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_CORE w=W_MP_CORE m=M_MP_CORE
+xmp3 net3 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_CORE w=W_MP_CORE m=M_MP_CORE
+xmn1 net1 net1 q1   vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_CORE w=W_MN_CORE m=M_MN_CORE
+xmn2 net2 net1 q2   vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_CORE w=W_MN_CORE m=M_MN_CORE
+
+xmp4 net4 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_SU w=W_MP_SU m=1
+xmp5 net5 net2 net4 vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_SU w=W_MP_SU m=1
+xmp6 net7 net6 net2 vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_SU w=W_MP_SU m=2
+xmn3 net6 net6 net8 vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_SU w=1 m=1
+xmn4 net8 net8 vss  vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_SU w=1 m=1
+
+xqp1 vss vss qp1 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=1
+xqp2 vss vss qp2 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=8
+xqp3 vss vss qp3 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=1
+
+xra1 ra1 na1 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+xra2 na1 na2 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+xra3 na2 qp2 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+xra4 na2 qp2 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+
+xrb1  vref nb1  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb2  nb1  nb2  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb3  nb2  nb3  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb4  nb3  nb4  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb5  nb4  nb5  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb6  nb5  nb6  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb7  nb6  nb7  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb8  nb7  nb8  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb9  nb8  nb9  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb10 nb9  nb10 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb11 nb10 nb11 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb12 nb11 nb12 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb13 nb12 nb13 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb14 nb13 nb14 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb15 nb14 nb15 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb16 nb15 nb16 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb17 nb16 qp3  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb18 nb16 qp3  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+
+vid1 q1  qp1 dc 0
+vid2 q2  ra1 dc 0
+vid3 net3 vref dc 0
+vid4 net7 net1 dc 0
+vid5 net5 net6 dc 0
+.ends bgr_sv
+
+* ---------------- LDO sub-blocks (verbatim from ldo_cont_sky130_tt_2.0_27) -
+.subckt diff_pair Vdd vout vinp vinm Vb Vss
+XM1 net1 vinp net2 Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M1 W=W_M1 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM2 vout vinm net2 Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M2 W=W_M2 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM3 vout net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_M3 W=W_M3 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM4 net1 net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_M4 W=W_M4 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM5 net2 Vb Vss Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M5 W=W_M5 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+.ends
+
+.subckt ldo Vdd Vfb Vref Vb Vss Vreg
+x1 Vdd net1 Vfb Vref Vb Vss diff_pair
+XM6 Vreg net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_pass W=W_pass nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=M_pass m=M_pass
+Cfb net2 Vreg {CFB}
+Rfb net2 net1 {RFB}
+.ends
+
+* ============================== TESTBENCH ============================
+* Single VDD source feeds BOTH BGR and LDO so PSRR captures BGR-noise +
+* LDO-rejection together.  AC analysis sweeps acmag on this VDD source.
+*
+* Time-domain waveform (5 ms total):
+*   0    -> 50u   : 0 V (idle)
+*   50u  -> 250u  : ramp 0 -> 1.8 V (startup)
+*   250u -> 1.5ms : hold 1.8 V (settle)
+*   1.5ms-> 1.8ms : Iload step to IL_max (load-reg)
+*   1.8ms-> 2 ms  : back to IL_min, settle
+*   2 ms -> 3 ms  : step VDD to 1.62 V (line-reg low side)
+*   3 ms -> 4 ms  : step VDD to 1.98 V (line-reg high side)
+*   4 ms -> 5 ms  : back to 1.8 V
+VDD vdd 0 ac 1 PWL(0 0 50u 0 250u {vddh} 2000u {vddh} 2050u {vddlo} 3000u {vddlo} 3050u {vddhi} 4000u {vddhi} 4050u {vddh} 5000u {vddh})
+
+* Bias for LDO error-amp tail (fixed; LDO design assumes external bias)
+Vb_src vb_node 0 dc {Vb}
+
+* Load current: PWL step
+Iload vreg 0 PWL(0 {IL_min} 1500u {IL_min} 1501u {IL_max} 1800u {IL_max} 1801u {IL_min} 5000u {IL_min})
+
+* BGR generates Vref from VDD
+Xbgr vdd 0 bgr_ref bgr_sv
+
+* LDO consumes Vref; Vfb=Vreg for unity-gain feedback.
+* Port order: Vdd Vfb Vref Vb Vss Vreg
+Xldo vdd vreg bgr_ref vb_node 0 vreg ldo
+
+CL vreg 0 {CL}
+
+* ============================== analyses =============================
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+
+.options reltol=1e-4 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl2=500 itl4=500
+
+* ---- Transient: PWL VDD ramp + load step + line-reg sweep.  Do this FIRST
+* so the AC sub-analysis below doesn't have to fight a PWL-source reset.
+tran 5u 5000u uic
+
+* --- Steady-state Vreg before load step (avg 1.0 .. 1.5 ms; VDD=1.8 V, IL=min)
+meas tran vreg_steady avg v(vreg) from=1000u to=1500u
+* --- Vreg under max load (avg 1.6 .. 1.8 ms; VDD=1.8 V, IL=max)
+meas tran vreg_at_imax avg v(vreg) from=1600u to=1800u
+* --- Vreg at VDD low (avg 2.5 .. 3.0 ms; VDD=1.62 V, IL=min)
+meas tran vreg_at_vlo  avg v(vreg) from=2500u to=3000u
+* --- Vreg at VDD high (avg 3.5 .. 4.0 ms; VDD=1.98 V, IL=min)
+meas tran vreg_at_vhi  avg v(vreg) from=3500u to=4000u
+* --- Startup: V(vreg) reaches 0.95*vreg_steady from 0 V
+let vreg_thr = 0.95 * abs(vreg_steady)
+meas tran tstartup_raw when v(vreg)=vreg_thr cross=1 td=50u
+
+* --- Steady BGR Vref reading at VDD=1.8 V (sanity)
+meas tran vref_bgr_steady avg v(bgr_ref) from=1000u to=1500u
+
+* ---- PSRR @ 1 kHz: alter VDD to DC=1.8 (override PWL), op, ac.
+* Note: this creates a new plot (ac1).  We address the tran-meas results
+* below via `tran1.<name>` syntax (which is plot-scope-stable).
+alter VDD dc 1.8
+op
+ac dec 10 10 10k
+meas ac psrr_1kHz_lin find vm(vreg) at=1k
+
+* --- Pack the four scalars.  Tran-meas results are addressed via tran1.*
+* (plot-scope-stable). psrr_1kHz_lin is in the current (ac1) plot.
+let line_reg_pen = abs(tran1.vreg_at_vhi - tran1.vreg_at_vlo)
+let load_reg_pen = abs(tran1.vreg_steady - tran1.vreg_at_imax)
+let tstart_pen   = tran1.tstartup_raw
+if psrr_1kHz_lin lt 1e-9
+  let psrr_pen = 1e-9
+else
+  let psrr_pen = psrr_1kHz_lin
+end
+
+let _v_linereg = vector(1)
+let _v_loadreg = vector(1)
+let _v_psrr    = vector(1)
+let _v_tstart  = vector(1)
+let _v_linereg[0] = line_reg_pen
+let _v_loadreg[0] = load_reg_pen
+let _v_psrr[0]    = psrr_pen
+let _v_tstart[0]  = tstart_pen
+wrdata meas.csv _v_linereg _v_loadreg _v_psrr _v_tstart
+
+.endc
+.end

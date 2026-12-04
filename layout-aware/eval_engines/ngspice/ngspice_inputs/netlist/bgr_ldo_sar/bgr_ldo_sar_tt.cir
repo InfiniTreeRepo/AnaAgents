@@ -1,0 +1,502 @@
+* N=5 power-and-conversion chain: BGR -> LDO -> SAR slice (refgen + CDAC +
+* comparator).  Sky130, TT corner, 27 C, VDD nominal 1.8 V.
+* See ./NOTICE for upstream attribution.
+*
+* ELECTRICAL WIRING (block-to-system coupling through rails only):
+*   - One external VDD (1.8 V, PWL: ramp / load step / line-reg sweep) feeds
+*     the BGR core AND the LDO input, exactly as in bgr_ldo_cascade_tt.cir.
+*   - BGR output bgr_ref (~1.08 V) is the LDO reference (unity feedback), so
+*     the LDO regulates vreg ~= 1.1 V.
+*   - vreg is the SAR slice's ONLY supply rail: the reference generator, the
+*     CDAC transmission-gate switches, the comparator preamp, the output
+*     buffers and the NOR latch all draw their supply from vreg (NOT from
+*     the external VDD).  The SAR reference vref is regenerated from vreg by
+*     the self-biased divider, so both the SAR supply AND its conversion
+*     reference derive from the regulated rail.  This is the standard
+*     "on-chip LDO powers the data converter" architecture (supply isolation
+*     for the ADC); the coupling between blocks is ONLY through the vreg and
+*     vref rails, which keeps the system weakly coupled / decomposable.
+*   - The SAR clock/phase drivers are modeled as ideal rail-referenced
+*     drivers: B-sources whose HIGH level tracks v(vreg) (a real clock buffer
+*     powered from vreg would do the same).  Their drive power is NOT drawn
+*     from vreg (assumed digital domain); the analog blocks' supply currents
+*     ARE drawn from vreg, so the SAR conversion activity genuinely loads
+*     the LDO (measured by vreg_sar_dev below).
+*
+* TIME BASE — TWO chained transients on the SAME chain (this is what makes
+* the composed deck genuinely more expensive than any single-block deck):
+*
+*  tran A ("regulation", 5u step, 0 .. 4.2 ms, uic — verbatim bgr_ldo timing):
+*   0    -> 50u   : 0 V (idle)
+*   50u  -> 250u  : VDD ramp 0 -> 1.8 V (chain startup, tstartup measured)
+*   250u -> 1.5ms : hold 1.8 V (settle)
+*   1.5ms-> 1.8ms : Iload step 10u -> 10m on vreg (load regulation)
+*   2ms  -> 3ms   : VDD = 1.62 V (line-reg low side)
+*   3ms  -> 4ms   : VDD = 1.98 V (line-reg high side)
+*   4ms  -> 4.2ms : back to 1.8 V, settle
+*   (the ns-scale SAR clock events sit at t=0..130n of this timeline where
+*    vreg is still 0, so the SAR is inert during tran A.)
+*
+*  tran B ("conversion burst", 5 ps step, 0 .. 130 ns, NO uic):
+*   VDD's PWL is altered to a flat 1.8 V first, so tran B starts from the
+*   converged DC of the whole regulated chain (vreg ~1.1 V) and resolves TWO
+*   full SAR conversions on the regulated rail at 5 ps resolution:
+*     conv1 (measured): sample vin=0.35 V ends at 2n, MSB bit-trial at 3n,
+*       comparator clock at 5n, decision window to 30n.
+*     conv2 (switching load): clocks reset at 45n, resample vin=0.05 V
+*       (50n..52n), bit-trial 53n, clock 55n, reset 80n, idle to 130n.
+*   vreg_sar_dev = worst |vreg - vreg_ref| over tran B = the regulated
+*   rail's droop/kick under real SAR switching load.
+*
+* meas.csv schema (wrdata; 11 (idx,val) pairs, idx columns ignored):
+*   col  1: line_reg      (V)  |Vreg(VDD=1.98) - Vreg(VDD=1.62)|
+*   col  3: load_reg      (V)  |Vreg(IL_min) - Vreg(IL_max)|
+*   col  5: psrr_1kHz_lin (-)  |V(vreg)/V(vdd)| at 1 kHz (linear ratio)
+*   col  7: tstartup      (s)  V(vreg) -> 0.95*Vreg_steady from 0 V
+*   col  9: vreg_sar_dev  (V)  max |vreg - vreg_ref| during the SAR burst
+*   col 11: vref_dev      (V)  |vref_ss - 0.5*vreg_ref| (mid-rail target)
+*   col 13: dnl_residue   (V)  |residue_step - 0.5*vref_ss| (conv1)
+*   col 15: t_settle      (s)  bit-trial -> CDAC top plate within 1% (conv1)
+*   col 17: t_decision    (s)  clk edge -> |bp-bn| >= 0.5*vreg_ref (conv1)
+*   col 19: vmargin       (V)  |bp-bn| 20 ns after the conv1 clk edge
+*   col 21: pavg          (W)  avg |i(VDD)|*1.8 over the burst window
+* CircuitClass `bgr_ldo_sar` branch parses cols 1..21 (odd) with penalty
+* defaults and converts psrr to positive dB, line/load/vreg_sar_dev to mV,
+* tstartup to ms.
+*
+* All W/L are bare micrometer numbers (sky130 lib applies scale=1u via
+* all.spice).  Caps in farads, resistors in ohms.
+
+.lib "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice" tt
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+
+* ================= sizable PPAAS parameters (54 total) ===================
+* ---- BLOCK 1: BGR (13 = 11 from bgr_ldo_cascade + 2 newly exposed) ----
+.param W_MP_CORE=5
+.param L_MP_CORE=2
+.param W_MN_CORE=5
+.param L_MN_CORE=1
+.param W_MP_SU=5
+.param L_MP_SU=2
+.param L_MN_SU=7
+.param L_R1=7.8
+.param L_R2=7.8
+.param M_MP_CORE=4
+.param M_MN_CORE=8
+.param W_MN_SU=1.0        ; NEW: startup NMOS-diode stack width (was w=1)
+.param M_MP_SU=2          ; NEW: startup PMOS injector multiplicity (was m=2)
+* ---- BLOCK 2: LDO (13, verbatim from bgr_ldo_cascade; fully exposed) ----
+.param W_M1=13
+.param L_M1=2
+.param W_M2=W_M1 L_M2=L_M1
+.param W_M3=80
+.param L_M3=0.5
+.param W_M4=W_M3 L_M4=L_M3
+.param W_M5=14.27
+.param L_M5=1.22
+.param W_pass=63.65
+.param L_pass=0.5
+.param M_pass=142
+.param Vb=1.37
+.param RFB=476.0
+.param CFB=0.83p
+.param CL=477p
+* ---- BLOCK 3: SAR reference generator (5 = 3 + 2 newly exposed) ----
+.param wp_ref_mirr=8.0    ; refgen PMOS-diode width
+.param wn_ref_in=4.0      ; refgen NFET-diode width
+.param c_ref=50f          ; refgen output decoupling cap
+.param l_ref_p=0.5        ; NEW: refgen PMOS-diode length (was L=0.5)
+.param l_ref_n=0.5        ; NEW: refgen NFET-diode length (was L=0.5)
+* ---- BLOCK 4: CDAC (6 = 4 + 2 newly exposed) ----
+.param c_unit=20f         ; CDAC unit cap
+.param c_msb=160f         ; CDAC MSB cap
+.param wn_sw=2.0          ; bottom-plate switch NMOS width
+.param wp_sw=4.0          ; bottom-plate switch PMOS width
+.param l_sw_n=0.15        ; NEW: switch NMOS length (was L=0.15)
+.param l_sw_p=0.15        ; NEW: switch PMOS length (was L=0.15)
+* ---- BLOCK 5: comparator, preamp + latch + buffers (17 = 5 + 12 new) ----
+.param wp_pre_pre=2.0     ; precharge PFETs (XM1/XM2)
+.param wn_pre_diff=8.0    ; input diff pair (XM3/XM4, LVT)
+.param wn_pre_tail=4.0    ; tail switch (XM5)
+.param wp_pre_load=4.0    ; load PMOS mirrors (XM6/XM7)
+.param wn_latch=0.42      ; NOR pull-down NFETs
+.param wp_pre_xc=4.0      ; NEW as DOF: cross-coupled PMOS (was fixed .param)
+.param l_pre_pre=0.15     ; NEW: precharge PFET length (was L=0.15)
+.param l_pre_diff=0.15    ; NEW: input-pair length (was L=0.15)
+.param l_pre_tail=0.15    ; NEW: tail length (was L=0.15)
+.param l_pre_load=0.15    ; NEW: load-mirror length (was L=0.15)
+.param wn_pre_nlatch=2.0  ; NEW: preamp NMOS latch legs XM10-XM13 (was W=2)
+.param wp_latch=0.8       ; NEW as DOF: NOR pull-up PFETs (was fixed .param)
+.param l_latch=0.15       ; NEW: NOR device length (was L=0.15)
+.param wp_buf1=1.0        ; NEW: output buffer 1st-stage PMOS (was W=1)
+.param wn_buf1=0.5        ; NEW: output buffer 1st-stage NMOS (was W=0.5)
+.param wp_buf2=2.0        ; NEW: output buffer 2nd-stage PMOS (was W=2)
+.param wn_buf2=1.0        ; NEW: output buffer 2nd-stage NMOS (was W=1)
+
+* ================= fixed supply / stimulus parameters ===================
+.param vddh=1.8
+.param vddlo=1.62
+.param vddhi=1.98
+.param IL_min=10u
+.param IL_max=10m
+.param vin1=0.35          ; conv1 sampled input (below vref ~0.5*vreg)
+.param vin2=0.05          ; conv2 sampled input (opposite decision polarity)
+
+* ---------------- BGR core subcircuit (from bgr_ldo_cascade_tt.cir) -----
+* Startup devices xmn3/xmn4 width and xmp6 multiplicity are now sizable.
+.subckt bgr_sv vdd vss vref
+xmp1 net1 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_CORE w=W_MP_CORE m=M_MP_CORE
+xmp2 net2 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_CORE w=W_MP_CORE m=M_MP_CORE
+xmp3 net3 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_CORE w=W_MP_CORE m=M_MP_CORE
+xmn1 net1 net1 q1   vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_CORE w=W_MN_CORE m=M_MN_CORE
+xmn2 net2 net1 q2   vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_CORE w=W_MN_CORE m=M_MN_CORE
+
+xmp4 net4 net2 vdd  vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_SU w=W_MP_SU m=1
+xmp5 net5 net2 net4 vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_SU w=W_MP_SU m=1
+xmp6 net7 net6 net2 vdd  sky130_fd_pr__pfet_01v8_lvt  l=L_MP_SU w=W_MP_SU m=M_MP_SU
+xmn3 net6 net6 net8 vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_SU w=W_MN_SU m=1
+xmn4 net8 net8 vss  vss  sky130_fd_pr__nfet_01v8_lvt  l=L_MN_SU w=W_MN_SU m=1
+
+xqp1 vss vss qp1 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=1
+xqp2 vss vss qp2 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=8
+xqp3 vss vss qp3 sky130_fd_pr__pnp_05v5_W3p40L3p40 m=1
+
+xra1 ra1 na1 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+xra2 na1 na2 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+xra3 na2 qp2 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+xra4 na2 qp2 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R1
+
+xrb1  vref nb1  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb2  nb1  nb2  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb3  nb2  nb3  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb4  nb3  nb4  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb5  nb4  nb5  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb6  nb5  nb6  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb7  nb6  nb7  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb8  nb7  nb8  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb9  nb8  nb9  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb10 nb9  nb10 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb11 nb10 nb11 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb12 nb11 nb12 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb13 nb12 nb13 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb14 nb13 nb14 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb15 nb14 nb15 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb16 nb15 nb16 vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb17 nb16 qp3  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+xrb18 nb16 qp3  vdd  sky130_fd_pr__res_high_po_1p41 w=1.41 l=L_R2
+
+vid1 q1  qp1 dc 0
+vid2 q2  ra1 dc 0
+vid3 net3 vref dc 0
+vid4 net7 net1 dc 0
+vid5 net5 net6 dc 0
+.ends bgr_sv
+
+* ---------------- LDO sub-blocks (verbatim from bgr_ldo_cascade_tt.cir) -
+.subckt diff_pair Vdd vout vinp vinm Vb Vss
+XM1 net1 vinp net2 Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M1 W=W_M1 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM2 vout vinm net2 Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M2 W=W_M2 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM3 vout net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_M3 W=W_M3 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM4 net1 net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_M4 W=W_M4 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM5 net2 Vb Vss Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M5 W=W_M5 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+.ends
+
+.subckt ldo Vdd Vfb Vref Vb Vss Vreg
+x1 Vdd net1 Vfb Vref Vb Vss diff_pair
+XM6 Vreg net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_pass W=W_pass nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=M_pass m=M_pass
+Cfb net2 Vreg {CFB}
+Rfb net2 net1 {RFB}
+.ends
+
+* ---------------- SAR sub-blocks (from sar3block_cascade_tt.cir) --------
+* Reference generator: self-biased complementary diode divider, now powered
+* from the regulated rail (VDD pin wired to vreg in the testbench).
+.subckt refgen VDD VSS vref
+XP vref vref VDD VDD sky130_fd_pr__pfet_01v8 L=l_ref_p W=wp_ref_mirr nf=1 m=1
+XN vref vref VSS VSS sky130_fd_pr__nfet_01v8 L=l_ref_n W=wn_ref_in nf=1 m=1
+.ends refgen
+
+* Preamp ports: VDD VSS clk nclk inp inn bp bn op on
+.subckt preamp VDD VSS clk nclk inp inn bp bn op on
+XM1 on  clk VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_pre W=wp_pre_pre nf=1 m=4
+XM2 op  clk VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_pre W=wp_pre_pre nf=1 m=4
+XM3 on  inp net1 VSS sky130_fd_pr__nfet_01v8_lvt L=l_pre_diff W=wn_pre_diff nf=1 m=4
+XM4 op  inn net1 VSS sky130_fd_pr__nfet_01v8_lvt L=l_pre_diff W=wn_pre_diff nf=1 m=4
+XM5 net1 clk VSS VSS sky130_fd_pr__nfet_01v8 L=l_pre_tail W=wn_pre_tail nf=1 m=8
+XM6 net3 bp  VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_load W=wp_pre_load nf=1 m=2
+XM7 net2 bn  VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_load W=wp_pre_load nf=1 m=2
+XM8 bn op net3 VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_pre_xc   nf=1 m=2
+XM9 bp on net2 VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_pre_xc   nf=1 m=2
+XM10 bn bp  VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+XM11 bn nclk VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+XM12 bp nclk VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+XM13 bp bn  VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+.ends preamp
+
+.subckt nor2 a b q VDD VSS
+XMP1 mid b VDD VDD sky130_fd_pr__pfet_01v8 L=l_latch W=wp_latch nf=1 m=1
+XMP2 q   a mid VDD sky130_fd_pr__pfet_01v8 L=l_latch W=wp_latch nf=1 m=1
+XMN1 q a VSS VSS sky130_fd_pr__nfet_01v8 L=l_latch W=wn_latch nf=1 m=1
+XMN2 q b VSS VSS sky130_fd_pr__nfet_01v8 L=l_latch W=wn_latch nf=1 m=1
+.ends nor2
+
+.subckt nor_latch VDD VSS s r q qn
+xn1 s qn q  VDD VSS nor2
+xn2 r q  qn VDD VSS nor2
+.ends nor_latch
+
+.subckt adc_comp_buffer VDD in out VSS
+XM1 net1 in  VDD VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_buf1 nf=1 m=1
+XM2 out  net1 VDD VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_buf2 nf=2 m=1
+XM5 net1 in  VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_buf1 nf=1 m=1
+XM6 out  net1 VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_buf2 nf=2 m=1
+.ends adc_comp_buffer
+
+* Bottom-plate transmission-gate switch (rails wired to vreg in testbench).
+.subckt tgate in out phi nphi VDD VSS
+XSN out phi  in VSS sky130_fd_pr__nfet_01v8 L=l_sw_n W=wn_sw nf=1 m=1
+XSP out nphi in VDD sky130_fd_pr__pfet_01v8 L=l_sw_p W=wp_sw nf=1 m=1
+.ends tgate
+
+* ============================== TESTBENCH ============================
+* Single external VDD feeds BGR + LDO (PSRR sweeps acmag on this source).
+VDD vdd 0 ac 1 PWL(0 0 50u 0 250u {vddh} 2000u {vddh} 2050u {vddlo} 3000u {vddlo} 3050u {vddhi} 4000u {vddhi} 4050u {vddh} 5000u {vddh})
+
+* Bias for LDO error-amp tail (fixed; LDO design assumes external bias)
+Vb_src vb_node 0 dc {Vb}
+
+* Static/system load current on the regulated rail: PWL step (load-reg)
+Iload vreg 0 PWL(0 {IL_min} 1500u {IL_min} 1501u {IL_max} 1800u {IL_max} 1801u {IL_min} 5000u {IL_min})
+
+* BGR generates the LDO reference from VDD
+Xbgr vdd 0 bgr_ref bgr_sv
+
+* LDO: Vfb=Vreg (unity feedback).  Port order: Vdd Vfb Vref Vb Vss Vreg
+Xldo vdd vreg bgr_ref vb_node 0 vreg ldo
+CL vreg 0 {CL}
+
+* -------------- SAR slice, powered ENTIRELY from vreg ----------------
+* Reference generator: vref ~ midpoint of the regulated rail
+Xref vreg 0 vref refgen
+Cref vref 0 {c_ref}
+
+* Clock/phase control signals (0..1 logic) + rail-referenced drivers.
+* ns-scale timeline = tran B's; during tran A (uic) vreg=0 there, SAR inert.
+* conv1: sample ends 2n, bit-trial 3n, clk 5n.  Reset 45n.
+* conv2: resample 50n..52n, bit-trial 53n, clk 55n, reset 80n.
+Vphis_c phis_c 0 PWL(0 1 2.00n 1 2.02n 0 50.00n 0 50.02n 1 52.00n 1 52.02n 0 85.00n 0 85.02n 1)
+Vphib_c phib_c 0 PWL(0 0 3.00n 0 3.02n 1 45.00n 1 45.02n 0 53.00n 0 53.02n 1 80.00n 1 80.02n 0)
+Vclk_c  clk_c  0 PWL(0 0 5.00n 0 5.02n 1 45.00n 1 45.02n 0 55.00n 0 55.02n 1 80.00n 1 80.02n 0)
+
+Bphi_s  phi_s  0 V='v(phis_c)*v(vreg)'
+Bnphi_s nphi_s 0 V='(1-v(phis_c))*v(vreg)'
+Bphi_b  phi_b  0 V='v(phib_c)*v(vreg)'
+Bnphi_b nphi_b 0 V='(1-v(phib_c))*v(vreg)'
+Bclk    clk    0 V='v(clk_c)*v(vreg)'
+Bnclk   nclk   0 V='(1-v(clk_c))*v(vreg)'
+
+* Sampled analog input: conv1 level, then conv2 level (changes at 35n..40n,
+* between the conversions, while the input switch is open)
+Vin vin 0 PWL(0 {vin1} 35n {vin1} 40n {vin2})
+
+* --- CDAC array (identical topology to sar3block; rails = vreg) ---
+Xsw_in    cdac_top vin   phi_s  nphi_s vreg 0 tgate
+Cmsb      cdac_top msb_bot {c_msb}
+Xsw_msb_s msb_bot  0     phi_s  nphi_s vreg 0 tgate
+Xsw_msb_b msb_bot  vref  phi_b  nphi_b vreg 0 tgate
+Csub      cdac_top sub_bot {c_unit*3}
+Xsw_sub   sub_bot  0     phi_s  nphi_s vreg 0 tgate
+Ctop      cdac_top 0     2f
+
+* --- comparator: inp = cdac_top (residue), inn = vref (threshold) ---
+Xpre vreg 0 clk nclk cdac_top vref bp bn op on preamp
+Cop op 0 5f
+Con on 0 5f
+Xbufp vreg bp outp 0 adc_comp_buffer
+Xbufn vreg bn outn 0 adc_comp_buffer
+Xlat vreg 0 outp outn q qn nor_latch
+Cq  q  0 5f
+Cqn qn 0 5f
+
+* Aux node for the decision measurement
+Bdiff vdiff_pre 0 V=v(bp)-v(bn)
+
+* Bias the bistable NOR latch to one DC solution (for the PSRR op/ac only;
+* the transient uses uic)
+.nodeset v(q)=0 v(qn)=1.0
+
+* ============================== analyses =============================
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+
+.options reltol=1e-4 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl2=500 itl4=500
+
+* ---- tran A: startup + load step + line-reg sweep (plot tran1) ----
+tran 5u 4200u uic
+
+* --- regulation family (identical to bgr_ldo_cascade) ---
+meas tran vreg_steady avg v(vreg) from=1000u to=1500u
+meas tran vreg_at_imax avg v(vreg) from=1600u to=1800u
+meas tran vreg_at_vlo  avg v(vreg) from=2500u to=3000u
+meas tran vreg_at_vhi  avg v(vreg) from=3500u to=4000u
+let vreg_thr = 0.95 * abs(vreg_steady)
+meas tran tstartup_raw when v(vreg)=vreg_thr cross=1 td=50u
+meas tran vref_bgr_steady avg v(bgr_ref) from=1000u to=1500u
+
+* ---- flatten VDD to 1.8 V so tran B (and the PSRR op/ac) start from the
+* regulated chain's DC solution instead of the PWL ramp ----
+alter VDD dc 1.8
+alter @VDD[pwl] = [ 0 1.8 1m 1.8 ]
+
+* ---- tran B: SAR conversion burst at 5 ps resolution (plot tran2) ----
+tran 5p 130n
+
+* --- steady rail + reference on the regulated supply (pre-burst quiet) ---
+meas tran vreg_ref avg v(vreg) from=0.2n to=1.8n
+meas tran vref_ss  avg v(vref) from=0.2n to=1.8n
+
+* --- conv1 CDAC: residue step + settling ---
+meas tran vtop_pre  avg v(cdac_top) from=2.5n to=2.9n
+meas tran vtop_post avg v(cdac_top) from=4.6n to=4.9n
+* AnaAgents equivalence probe: what the CDAC pin ACTUALLY sees during the trial
+meas tran vref_trial avg v(vref)    from=4.6n to=4.9n
+meas tran vmsb_pre   avg v(msb_bot) from=2.5n to=2.9n
+meas tran vmsb_post  avg v(msb_bot) from=4.6n to=4.9n
+let cdac_settled = vtop_pre + 0.99*(vtop_post - vtop_pre)
+meas tran t_settle_raw when v(cdac_top)=cdac_settled rise=1 from=3n to=5n
+
+* --- conv1 comparator decision (thresholds scale with the ACTUAL rail) ---
+let clk_half    = 0.5*vreg_ref
+let dec_thr     = 0.5*vreg_ref
+let dec_thr_neg = -0.5*vreg_ref
+meas tran t_clk_edge when v(clk)=clk_half rise=1 from=4.95n to=5.3n
+meas tran t_dec_pos when v(vdiff_pre)=dec_thr     rise=1 from=5.05n to=30n
+meas tran t_dec_neg when v(vdiff_pre)=dec_thr_neg fall=1 from=5.05n to=30n
+
+* --- conv1 comparator margin, 20 ns after the clk edge (regeneration at
+* the ~1.1 V rail takes a few ns; 25n is settled, before the 45n reset) ---
+meas tran vmargin_p find v(bp) AT=25n
+meas tran vmargin_n find v(bn) AT=25n
+
+* --- regulated-rail deviation + chain power during the SAR burst ---
+meas tran vreg_burst_max max v(vreg) from=0 to=130n
+meas tran vreg_burst_min min v(vreg) from=0 to=130n
+meas tran iavg_burst avg i(VDD) from=0 to=100n
+
+* ---------------- SAR spec packing with penalty defaults (tran2 scope) --
+let t_decision_pen = 30n
+let t_settle_pen   = 30n
+let vref_dev_pen   = 0.9
+let dnl_pen        = 0.9
+let vmargin_pen    = 0.0
+let vreg_dev_pen   = 1.0
+let pavg_pen       = 1e-2
+
+if length(t_dec_pos) gt 0
+  let t_decision_pen = t_dec_pos - t_clk_edge
+end
+if length(t_dec_neg) gt 0
+  let cand_q = t_dec_neg - t_clk_edge
+  if cand_q lt t_decision_pen
+    let t_decision_pen = cand_q
+  end
+end
+if length(t_settle_raw) gt 0
+  let t_settle_pen = t_settle_raw - 3n
+end
+
+* refgen accuracy: deviation from mid-rail of the ACTUAL regulated supply
+let vref_dev_pen = abs(vref_ss - 0.5*vreg_ref)
+* CDAC DNL-proxy: residue step vs ideal vref/2 (half-weighted MSB)
+let ideal_step  = vref_ss * 0.5
+let actual_step = vtop_post - vtop_pre
+let dnl_pen = abs(actual_step - ideal_step)
+let vmargin_pen = abs(vmargin_p - vmargin_n)
+* rail deviation under SAR switching: worst side of (max, min) vs vreg_ref
+let vdev_hi = vreg_burst_max - vreg_ref
+let vdev_lo = vreg_ref - vreg_burst_min
+let vreg_dev_pen = vdev_hi
+if vdev_lo gt vdev_hi
+  let vreg_dev_pen = vdev_lo
+end
+let pavg_pen = abs(iavg_burst) * 1.8
+
+* ---- PSRR @ 1 kHz: op + ac on the flattened VDD (acmag=1 on VDD). ----
+op
+ac dec 10 10 10k
+meas ac psrr_1kHz_lin find vm(vreg) at=1k
+
+* --- final packing (current plot ac1, so meas.csv stays small).  Tran-A
+* results addressed via tran1.*, tran-B (SAR) results via tran2.* ---
+let line_reg_pen = abs(tran1.vreg_at_vhi - tran1.vreg_at_vlo)
+let load_reg_pen = abs(tran1.vreg_steady - tran1.vreg_at_imax)
+let tstart_pen   = tran1.tstartup_raw
+if psrr_1kHz_lin lt 1e-9
+  let psrr_pen = 1e-9
+else
+  let psrr_pen = psrr_1kHz_lin
+end
+
+let _v_line  = vector(1)
+let _v_load  = vector(1)
+let _v_psrr  = vector(1)
+let _v_tst   = vector(1)
+let _v_vdev  = vector(1)
+let _v_vrd   = vector(1)
+let _v_dnl   = vector(1)
+let _v_set   = vector(1)
+let _v_dec   = vector(1)
+let _v_mar   = vector(1)
+let _v_pwr   = vector(1)
+* AnaAgents interface-injection probe (cols 23,25): the REAL rail/reference the SAR
+* blocks run at in the composed circuit, so stage-1 can re-simulate each block
+* at the actual vreg/vref instead of the idealized vddh=1.8 / vref=0.71 its
+* block-alone deck hardcodes. Appended AFTER the 11 scored pairs; the meas.csv
+* parser reads only cols 1..21 and checks len>=22, so these are inert to scoring
+* (they do not affect the FoM).
+let _v_ifref = vector(1)
+let _v_ifreg = vector(1)
+* AnaAgents interface-equivalence probe (col 27): the RAW assembled CDAC residue step
+* (vtop_post - vtop_pre). dnl only carries |residue - 0.5*vref|, so the residue
+* sign is ambiguous from the scored columns; this exposes the actual signed step
+* so a block-alone CDAC deck can be checked against the assembled one directly.
+* Inert to scoring for the same reason as cols 23/25 (parser reads cols 1..21).
+let _v_ifres = vector(1)
+let _v_ifvrt = vector(1)
+let _v_ifmsb = vector(1)
+let _v_line[0] = line_reg_pen
+let _v_load[0] = load_reg_pen
+let _v_psrr[0] = psrr_pen
+let _v_tst[0]  = tstart_pen
+let _v_vdev[0] = tran2.vreg_dev_pen
+let _v_vrd[0]  = tran2.vref_dev_pen
+let _v_dnl[0]  = tran2.dnl_pen
+let _v_set[0]  = tran2.t_settle_pen
+let _v_dec[0]  = tran2.t_decision_pen
+let _v_mar[0]  = tran2.vmargin_pen
+let _v_pwr[0]  = tran2.pavg_pen
+let _v_ifref[0] = tran2.vref_ss
+let _v_ifreg[0] = tran2.vreg_ref
+let _v_ifres[0] = tran2.actual_step
+let _v_ifvrt[0] = tran2.vref_trial
+let _v_ifmsb[0] = tran2.vmsb_post - tran2.vmsb_pre
+wrdata meas.csv _v_line _v_load _v_psrr _v_tst _v_vdev _v_vrd _v_dnl _v_set _v_dec _v_mar _v_pwr _v_ifref _v_ifreg _v_ifres _v_ifvrt _v_ifmsb
+
+.endc
+.end

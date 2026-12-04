@@ -1,0 +1,112 @@
+* BLOCK-ALONE SAR REFERENCE GENERATOR (refgen) testbench.
+* AnaAgents stage-1 sub-block extraction, mirrors bgr_ldo/blocks/bandgap_tt.cir.
+* The refgen subckt is VERBATIM from ../sar3block_cascade_tt.cir (same 3 DOFs:
+* wp_ref_mirr, wn_ref_in, c_ref).  The refgen is self-biased (no neighbour
+* input), so extraction only idealizes the DOWNSTREAM load: in the composed deck
+* vref drives the CDAC MSB trial switch (a light, mostly-capacitive tap) and the
+* comparator inn (a high-Z gate).  We idealize that load as a high-impedance
+* resistor (100 Meg) in parallel with the block's own c_ref, matching the
+* open-circuit vref the neighbours actually draw at DC.
+*
+* Measured refgen-OWNED sub-specs (meas.csv columns 1,3,5):
+*   col 1: vref_dev   |vref_ss - 0.71|  (refgen accuracy vs design nominal) [V]
+*   col 3: pavg       avg supply power of the refgen alone                  [W]
+*   col 5: tsettle    time v(vref) reaches 0.99*vref_ss from 0             [s]
+* vref_dev is the SAR system spec `vref_dev_max` (refgen owns it: refgen is the
+* only block that produces vref).  pavg is the refgen's contribution to the
+* system pavg_max.  tsettle is a block-health metric (fast reference settling).
+*
+* All W/L in micrometers (.option scale=1u).  Caps in farads.
+
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/corners/tt.spice"
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice"
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1u
+
+* ---------------- sizable refgen parameters (5 = 3 + 2 NEW chain DOFs) --
+.param wp_ref_mirr=8.0
+.param wn_ref_in=4.0
+.param c_ref=50f
+.param l_ref_p=0.5
+.param l_ref_n=0.5
+
+* ---------------- fixed supply / stimulus parameters -----------------
+.param vddh=1.8
+* AnaAgents interface-negotiation: refgen accuracy target (mid-rail of vreg). Default
+* 0.71 preserves legacy behaviour; the orchestrator injects vref_target=0.5*vddh
+* so vref_dev is judged against the composed spec ratio k_ref=0.5, not a constant.
+.param vref_target=0.71
+
+* ---------------- refgen subckt (VERBATIM from composed deck) ---------
+.subckt refgen VDD VSS vref
+XP vref vref VDD VDD sky130_fd_pr__pfet_01v8 L=l_ref_p W=wp_ref_mirr nf=1 m=1
+XN vref vref VSS VSS sky130_fd_pr__nfet_01v8 L=l_ref_n W=wn_ref_in nf=1 m=1
+.ends refgen
+
+* ============================== TESTBENCH ===============================
+VDD VDD 0 dc {vddh}
+VSS VSS 0 dc 0
+
+* refgen produces vref from VDD (self-biased divider).
+Xref VDD 0 vref refgen
+Cref vref 0 {c_ref}
+
+* IDEALIZED downstream load: CDAC trial switch + comparator inn draw ~0 DC
+* current, so a 100 Meg resistor preserves the open-circuit vref they see.
+Rload vref 0 100Meg
+
+* ---------------- simulation control -------------------------------------
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+.options reltol=1e-3 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl4=500
+
+* Same fast transient window as the composed deck.
+tran 5p 30n uic
+
+* refgen steady reference (avg over the quiet 1..2 ns window, matching composed).
+meas tran vref_ss avg v(vref) from=1n to=2n
+* ---- _IFACE (inert): the SAME window the assembled deck averages over.
+* `vref_ss` above is left untouched because two SCORED local metrics are built
+* from it (vref_dev_pen and the 0.99*vref_ss settling threshold), so widening
+* its window would not be inert. The interface quantity gets its own
+* measurement instead, with the assembled definition copied verbatim:
+*   assembled: meas tran vref_ss avg v(vref) from=0.2n to=1.8n
+meas tran vref_ss_if avg v(vref) from=0.2n to=1.8n
+
+* refgen supply power over the window.
+meas tran iavg avg i(vdd) from=0 to=29n
+
+* refgen settling: time vref reaches 0.99*vref_ss from 0.
+let vref_thr = 0.99 * abs(vref_ss)
+meas tran tsettle_raw when v(vref)=vref_thr rise=1
+
+* ---------------- spec packing with penalty defaults ----------------------
+let vref_dev_pen = 0.9
+let pavg_pen     = abs(iavg) * 1.8
+let tsettle_pen  = 30n
+
+* target retargeting (0.5*vreg) is done in Python from the raw vref_ss output;
+* keep the legacy 0.71 literal here so the .control block stays valid.
+let vref_dev_pen = abs(vref_ss - 0.71)
+if length(tsettle_raw) gt 0
+  let tsettle_pen = tsettle_raw
+end
+
+let _v_ref = vector(1)
+let _v_pwr = vector(1)
+let _v_set = vector(1)
+* AnaAgents interface-negotiation: raw steady reference output (refgen capability, col7)
+let _v_refss = vector(1)
+let _v_ref[0] = vref_dev_pen
+let _v_pwr[0] = pavg_pen
+let _v_set[0] = tsettle_pen
+let _v_refss[0] = vref_ss_if
+wrdata meas.csv _v_ref _v_pwr _v_set _v_refss
+
+.endc
+.end

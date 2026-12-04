@@ -1,0 +1,1029 @@
+=== coop_final_s0  bgr_ldo_sar seed 2  AES cap 500.0  threshold_mode calibrated+override(tstartup_ms_max 0.2->0.21; dnl_residue_max 0.06->0.07; t_decision_max 2.59e-09->2.62e-09; t_settle_max 5.83e-10->5.9e-10; vmargin_diff_min 1.2->1.05)
+  ownership: canonical 54 == owned 54  unowned=[]  duplicates=[]  dims={'bandgap': 13, 'ldo': 13, 'refgen': 5, 'cdac': 6, 'comparator': 17}
+  credit scalar: lexicographic  (J = n_fail + m/(1+m); accept iff n_met rises, tie-break mean)
+  Full BO backend: PersistentFullBO  dim=54  constrained=False
+==============================================================================
+=== STAGE 1  valid full-circuit point + structure
+    [fullBO] eval=1 AES=1.0 n_met=2/11 mean=0.171843 worst=0.809353 cons=0 feas=None incumbent=2/11 *IMPROVED*
+  2/11 met, mean=0.1718435
+    _iface_msb_step        0.36002912
+    _iface_residue         0.3056709
+    _iface_vref            0.400257
+    _iface_vref_trial      0.3050491
+    _iface_vreg            1.100673
+  registry verified: {'metrics': 19, 'verified': 19, 'with_intrinsic_requirement': 0, 'interfaces': 7, 'distinct_interface_quantities': 4}
+
+==============================================================================
+### ROUND 1   partition ['bandgap', 'ldo', 'refgen', 'cdac+comparator']
+  x_t = Full BO eval 0 (valid_point)  2/11  mean=0.1718435   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={bandgap: 13, ldo: 13, refgen: 5, cdac+comparator: 23}  total=54/54
+    bandgap              internal=[]  in=[]  out=['bgr_ref']
+    ldo                  internal=[]  in=['bgr_ref']  out=['vreg', 'vreg', 'vreg']
+    refgen               internal=[]  in=['vreg']  out=['vref', 'vref']
+    cdac+comparator      internal=['cdac->comparator[residue]']  in=['vreg', 'vreg', 'vref', 'vref']  out=[]
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vreg": 1.100673, "vref": 0.400257, "residue": 0.305671})
+    bandgap              mode=single_block
+    ldo                  mode=single_block
+    refgen               mode=single_block
+      [refgen] vddh 1.8 -> 1.100673  (vreg)
+    cdac+comparator      mode=per_block_with_internal_injection  internal=['cdac->comparator[residue]']
+      [cdac] internal driver Xref_src cut for vref; vref_ext=0.400257  found=True
+      [cdac] vref_ext 0.400257 -> 0.400257  (vref)
+      [cdac] vddh 1.8 -> 1.100673  (vreg)
+      [comparator] vresidue 1.28 -> 0.3056709  (residue)
+      [comparator] vref_ideal 0.71 -> 0.400257  (vref)
+      [comparator] vddh 1.8 -> 1.100673  (vreg)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 28.1s  parsed=yes
+    bandgap              active=['bandgap.line_reg']
+    ldo                  active=['ldo.load_reg']
+    refgen               active=['refgen.reference_accuracy']
+    cdac+comparator      active=['cdac.dnl']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for [])
+  LLM gpt-oss:120b 15.0s  parsed=yes
+    bandgap                capability ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        proposed  ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        validated ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        responsibility line_reg_mV_max      [DIRECT] {'owners': ['bandgap']}
+        responsibility psrr_1kHz_dB_min     [DIRECT] {'owners': ['bandgap']}
+        responsibility tstartup_ms_max      [DIRECT] {'owners': ['bandgap']}
+        respo condition line_reg_mV_max      max 27.23  <- bandgap.linereg (x1e3, rel_err 0.0523, USABLE)
+        respo condition psrr_1kHz_dB_min     min 21.95  <- bandgap.psrr (neg20log10, rel_err 0.0282, USABLE)
+        respo condition tstartup_ms_max      max 0.21  <- bandgap.tstart (x1e3, rel_err 0.0023, USABLE)
+        guards (all capability) (none)
+    ldo                    capability ['load_reg_mV_max']
+        proposed  ['load_reg_mV_max', 'pavg_max']
+        validated ['load_reg_mV_max']
+        responsibility load_reg_mV_max      [DIRECT] {'owners': ['ldo']}
+        excluded pavg_max             [NO_EVIDENCE] no member measures it locally
+        respo condition load_reg_mV_max      max 2.55  <- ldo.loadreg (x1e3, rel_err 0.0065, USABLE)
+        guards (all capability) (none)
+    refgen                 capability []
+        proposed  ['vref_dev_max']
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        excluded vref_dev_max         [NO_EVIDENCE] no member measures it locally
+        guards (all capability) (none)
+    cdac+comparator        capability []
+        proposed  ['dnl_residue_max', 't_decision_max', 't_settle_max']
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        excluded dnl_residue_max      [NO_EVIDENCE] no member measures it locally
+        excluded t_decision_max       [NO_EVIDENCE] no member measures it locally
+        excluded t_settle_max         [NO_EVIDENCE] no member measures it locally
+        guards (all capability) (none)
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- bgr_ref: bandgap -> ldo
+      NO_EVIDENCE -- no assembled observable to ground either side
+  --- vreg: ldo -> refgen
+      sim_001 baseline vreg=1.09707
+      sim_002 Vb -> 1.4  vreg=1.097261   why: Raising the bias voltage lifts the internal reference, which
+      sim_003 RFB -> 1916  vreg=1.09707   why: A larger feedback resistor raises the feedback division rati
+      sim_004 W_pass -> 77.15  vreg=1.097694   why: Increasing the pass‑device width reduces its on‑resistance, 
+      observed_capability = [1.09707, 1.09769] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      sim_005 vreg=0.990606 (low)  refgen.reference_accuracy=0.33482635000000005  recomputed=True
+      sim_006 vreg=1.10067 (current)  refgen.reference_accuracy=0.36241480000000004  recomputed=True
+      sim_007 vreg=1.21074 (high)  refgen.reference_accuracy=0.37097775000000005  recomputed=True
+      acceptable_range = [0.990606, 0.990606] (span of injected values measured; the best refgen.reference_accuracy w)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.09707 high=1.097694  gap=0.10646429999999996  constrainable=False
+  --- vreg: ldo -> cdac+comparator
+      sim_008 baseline vreg=1.09707
+      sim_009 Vb -> 1.4  vreg=1.097261   why: Raising the bias/reference voltage directly pushes the regul
+      sim_010 RFB -> 1916  vreg=1.09707   why: A larger feedback resistor reduces the feedback gain, causin
+      sim_011 W_pass -> 77.15  vreg=1.097694   why: Increasing the pass‑device width lowers its on‑resistance, a
+      observed_capability = [1.09707, 1.09769] from ['sim_008', 'sim_009', 'sim_010', 'sim_011']
+      sim_012 vreg=0.990606 (low)  cdac.dnl=0.09920070000000003  recomputed=True
+      sim_013 vreg=1.10067 (current)  cdac.dnl=0.17048800000000003  recomputed=True
+      sim_014 vreg=1.21074 (high)  cdac.dnl=0.191596  recomputed=True
+      acceptable_range = [0.990606, 0.990606] (span of injected values measured; the best cdac.dnl was at 0.9906057)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.09707 high=1.097694  gap=0.10646429999999996  constrainable=False
+  --- vreg: ldo -> cdac+comparator
+      sim_015 baseline vreg=1.09707
+      sim_016 Vb -> 1.4  vreg=1.097261   why: Raising the bias/reference voltage directly pushes the regul
+      sim_017 RFB -> 1916  vreg=1.09707   why: A larger feedback resistor reduces the feedback gain, causin
+      sim_018 W_pass -> 77.15  vreg=1.097694   why: Increasing the pass‑device width lowers its on‑resistance, a
+      observed_capability = [1.09707, 1.09769] from ['sim_015', 'sim_016', 'sim_017', 'sim_018']
+      ROUND 1 PENDING_CAPABILITY  low=1.09707 high=1.097694  gap=None  constrainable=False
+  --- vref: refgen -> cdac+comparator
+      sim_019 baseline vref=0.1879217
+      sim_020 wp_ref_mirr -> 10.1  vref=0.2208574   why: A larger p‑mirror width raises the reference current, pullin
+      sim_021 c_ref -> 3.65e-14  vref=0.2280072   why: Reducing the reference capacitance lessens the voltage drop 
+      sim_022 l_ref_n -> 0.7625  vref=0.183046   why: A longer n‑device weakens the pull‑down path, allowing the v
+      observed_capability = [0.183046, 0.228007] from ['sim_019', 'sim_020', 'sim_021', 'sim_022']
+      sim_023 vref=0.360231 (low)  cdac.dnl=0.16823615  recomputed=True
+      sim_024 vref=0.400257 (current)  cdac.dnl=0.17048800000000003  recomputed=True
+      sim_025 vref=0.440283 (high)  cdac.dnl=0.16118574999999996  recomputed=True
+      acceptable_range = [0.440283, 0.440283] (span of injected values measured; the best cdac.dnl was at 0.4402827)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.183046 high=0.2280072  gap=0.21227550000000003  constrainable=False
+  --- vref: refgen -> cdac+comparator
+      sim_026 baseline vref=0.1879217
+      sim_027 wp_ref_mirr -> 10.1  vref=0.2208574   why: A larger p‑mirror width strengthens the pull‑up network, rai
+      sim_028 wn_ref_in -> 2.95  vref=0.1910275   why: Reducing the n‑input width weakens the pull‑down path, also 
+      sim_029 l_ref_n -> 0.7625  vref=0.183046   why: A longer n‑channel reduces its drive strength, further incre
+      observed_capability = [0.183046, 0.220857] from ['sim_026', 'sim_027', 'sim_028', 'sim_029']
+      ROUND 1 PENDING_CAPABILITY  low=0.183046 high=0.2208574  gap=None  constrainable=False
+  6 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Local BO RUN/SKIP  (round 1 = screening round, every coalition RUNs)
+  RUN ['bandgap', 'ldo', 'refgen', 'cdac+comparator']   SKIP (none)   planned 11.784 AES, skipped 0.000 AES
+
+=== STAGE 5  Local BO for EVERY coalition
+    bandgap              dim=13  J_local 0.5172 -> 0.323636  changed=8  init 6p/2g  OPTIMIZED improved=True  AES 2.698 of 2.698 planned local
+        term {"metric": "line_reg_mV_max", "value": 56.865, "term": 0.35239907247755514, "use": "constraint", "recomputed": false}
+        term {"metric": "psrr_1kHz_dB_min", "value": 16.69327912581859, "term": 0.1360319567360228, "use": "constraint", "recomputed": false}
+        term {"metric": "tstartup_ms_max", "value": 0.22244109999999997, "term": 0.028769467101993736, "use": "constraint", "recomputed": false}
+    ldo                  dim=13  J_local 0.80822 -> 0.665618  changed=13  init 6p/2g  OPTIMIZED improved=True  AES 2.503 of 2.503 planned local
+        term {"metric": "load_reg_mV_max", "value": 24.043, "term": 0.8082202083254991, "use": "constraint", "recomputed": false}
+    refgen               dim= 5  J_local 0.266009 -> 0.244773  changed=5  init 6p/2g  OPTIMIZED improved=True  AES 0.796 of 0.796 planned local
+        term {"metric": "refgen.reference_accuracy", "value": 0.36241480000000004, "term": 0.26600914787478824, "use": "performance_objective", "recomputed": true}
+    cdac+comparator      dim=23  J_local 0.145655 -> 0.122847  changed=9  init 6p/2g  OPTIMIZED improved=True  AES 1.787 of 1.787 planned local
+        term {"metric": "cdac.dnl", "value": 0.17048800000000003, "term": 0.1456554872839363, "use": "performance_objective", "recomputed": true}
+  local search dimensions sum = 54 / 54
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    [fullBO] eval=2 AES=14.7 n_met=2/11 mean=0.170102 worst=0.792725 cons=0 feas=None incumbent=2/11 *IMPROVED*
+    V_standalone(bandgap             ) = +0.00126988   2/11 mean=0.1701022 cache_hit=False  eval 1  patch b5f614190e26 vs x_t ddd91446bde4 (8 params differ)  AES 1.000
+        CROSS_SPEC_TRADEOFF: responsibility specs ['load_reg_mV_max'] improved, compensation needed for ['pavg_max', 't_decision_max', 't_settle_max', 'vmargin_diff_min', 'vreg_sar_dev_mV_max']
+    V_standalone(ldo                 ) = -0.9979501   1/11 mean=0.1690352 cache_hit=False  eval 2  patch f0eafc5d332f vs x_t ddd91446bde4 (13 params differ)  AES 1.000
+    V_standalone(refgen              ) = +0.0005163774   2/11 mean=0.1711348 cache_hit=False  eval 3  patch 3b6227789b2b vs x_t ddd91446bde4 (5 params differ)  AES 1.000
+    [fullBO] eval=5 AES=17.7 n_met=3/11 mean=0.172723 worst=0.809353 cons=0 feas=None incumbent=3/11 *IMPROVED*
+    V_standalone(cdac+comparator     ) = +0.9993597   3/11 mean=0.1727235 cache_hit=False  eval 4  patch eba6063320c5 vs x_t ddd91446bde4 (9 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): ['cdac+comparator', 'bandgap', 'refgen']
+    cdac+comparator      standalone +0.9993597  conditional +0.9993597  ACCEPT  (n_met rose 2 -> 3)
+    bandgap              standalone +0.00126988  conditional -0.9974691 given ['cdac+comparator']  REJECT  (n_met fell 3 -> 2)
+    refgen               standalone +0.0005163774  conditional -0.003557015 given ['cdac+comparator']  REJECT  (n_met unchanged at 3 and mean_violation did not fall (0.172723 -> 0.177636))
+    accepted patch set: ['cdac+comparator']
+    x_agent_t (1 accepted patch(es)) 3/11 mean=0.1727235  V=+0.9993597  improved=True
+    [fullBO] eval=8 AES=20.7 n_met=4/11 mean=0.168962 worst=0.809353 cons=0 feas=None incumbent=4/11 *IMPROVED*
+    LOO cdac         reverted 2 params to x_t -> contribution -1.002744
+    LOO comparator   reverted 7 params to x_t -> contribution +1.002221
+    bandgap                diagnostic_case=POSITIVE  (V_standalone = +0.00126988 > 0)
+    ldo                    diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    refgen                 diagnostic_case=POSITIVE  (V_standalone = +0.0005163774 > 0)
+    cdac+comparator        diagnostic_case=POSITIVE  (V_standalone = +0.9993597 > 0)
+  experience ledger: {'local_samples': 45, 'intervention_history': 4, 'interface_history': 6, 'coordinator_history': 0, 'interactions': 2, 'sign_flips': 2}
+
+=== STAGE 7  persistent 54-D Full BO segment
+    [fullBO] eval=15 AES=27.7 n_met=5/11 mean=0.282547 worst=0.838220 cons=0 feas=None incumbent=5/11 *IMPROVED*
+    [fullBO] eval=25 AES=37.7 n_met=1/11 mean=0.167381 worst=0.733096 cons=0 feas=None incumbent=5/11
+    [fullBO] eval=50 AES=62.7 n_met=3/11 mean=0.150441 worst=0.769616 cons=0 feas=None incumbent=5/11
+    [fullBO] eval=68 AES=80.7 n_met=5/11 mean=0.140896 worst=0.720624 cons=0 feas=None incumbent=5/11 *IMPROVED*
+    [fullBO] eval=73 AES=85.7 n_met=5/11 mean=0.138593 worst=0.668034 cons=0 feas=None incumbent=5/11 *IMPROVED*
+    [fullBO] eval=75 AES=87.7 n_met=5/11 mean=0.148879 worst=0.706357 cons=0 feas=None incumbent=5/11
+    [fullBO] segment 'coop_r1': +70 evals (GP train 10, gp iters 57), incumbent 4 -> 5
+    +70 evaluations, 57 BO iterations over all 54 parameters (GP train 10, tr_continued=True)
+    incumbent now eval 73 (full_bo)  5/11  mean=0.1385927
+    Full BO resets=0  one_dataset=True  observations=80
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=split  proposed=['bandgap', 'ldo', 'refgen', 'cdac', 'comparator']
+    reason: cdac contributed negatively while comparator contributed positively; splitting lets each block be tuned independently while keeping the successful com
+    next partition ['bandgap', 'ldo', 'refgen', 'cdac', 'comparator']  valid=True  total_dim=54
+
+==============================================================================
+### ROUND 2   partition ['bandgap', 'ldo', 'refgen', 'cdac', 'comparator']
+  x_t = Full BO eval 73 (full_bo)  5/11  mean=0.1385927   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={bandgap: 13, ldo: 13, refgen: 5, cdac: 6, comparator: 17}  total=54/54
+    bandgap              internal=[]  in=[]  out=['bgr_ref']
+    ldo                  internal=[]  in=['bgr_ref']  out=['vreg', 'vreg', 'vreg']
+    refgen               internal=[]  in=['vreg']  out=['vref', 'vref']
+    cdac                 internal=[]  in=['vreg', 'vref']  out=['residue']
+    comparator           internal=[]  in=['vreg', 'vref', 'residue']  out=[]
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vreg": 1.084104, "vref": 0.405386, "residue": 0.338848})
+    bandgap              mode=single_block
+    ldo                  mode=single_block
+    refgen               mode=single_block
+      [refgen] vddh 1.8 -> 1.084104  (vreg)
+    cdac                 mode=single_block
+      [cdac] internal driver Xref_src cut for vref; vref_ext=0.4053861  found=True
+      [cdac] vref_ext 0.4053861 -> 0.4053861  (vref)
+      [cdac] vddh 1.8 -> 1.084104  (vreg)
+    comparator           mode=single_block
+      [comparator] vresidue 1.28 -> 0.3388482  (residue)
+      [comparator] vref_ideal 0.71 -> 0.4053861  (vref)
+      [comparator] vddh 1.8 -> 1.084104  (vreg)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 5.7s  parsed=yes
+    bandgap              active=['bandgap.psrr']
+    ldo                  active=['ldo.load_reg']
+    refgen               active=['refgen.power']
+    cdac                 active=['cdac.dnl']
+    comparator           active=['comparator.power']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['bandgap', 'cdac', 'comparator', 'ldo', 'refgen'])
+  LLM gpt-oss:120b 13.4s  parsed=yes
+    bandgap                capability ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        proposed  ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max', 'dnl_residue_max', 'pavg_max']
+        validated ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        responsibility line_reg_mV_max      [DIRECT] {'owners': ['bandgap']}
+        responsibility psrr_1kHz_dB_min     [DIRECT] {'owners': ['bandgap']}
+        responsibility tstartup_ms_max      [DIRECT] {'owners': ['bandgap']}
+        excluded dnl_residue_max      [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        excluded pavg_max             [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        respo condition line_reg_mV_max      max 27.23  <- bandgap.linereg (x1e3, rel_err 0.0523, USABLE)
+        respo condition psrr_1kHz_dB_min     min 21.95  <- bandgap.psrr (neg20log10, rel_err 0.0282, USABLE)
+        respo condition tstartup_ms_max      max 0.21  <- bandgap.tstart (x1e3, rel_err 0.0023, USABLE)
+        guards (all capability) (none)
+    ldo                    capability ['load_reg_mV_max']
+        proposed  ['load_reg_mV_max', 'dnl_residue_max', 'pavg_max']
+        validated ['load_reg_mV_max']
+        responsibility load_reg_mV_max      [DIRECT] {'owners': ['ldo']}
+        excluded dnl_residue_max      [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        excluded pavg_max             [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        respo condition load_reg_mV_max      max 2.55  <- ldo.loadreg (x1e3, rel_err 0.0065, USABLE)
+        guards (all capability) (none)
+    refgen                 capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+    cdac                   capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+    comparator             capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- bgr_ref: bandgap -> ldo
+      NO_EVIDENCE -- no assembled observable to ground either side
+  --- vreg: ldo -> refgen
+      sim_001 baseline vreg=1.091065
+      sim_002 Vb -> 1.4  vreg=1.091248   why: Raising the bias voltage lifts the reference level, which sh
+      sim_003 RFB -> 2181.49  vreg=1.091065   why: A larger feedback resistor reduces the feedback current, all
+      sim_004 W_pass -> 82.8475  vreg=1.091389   why: Increasing the pass‑device width lowers its on‑resistance, d
+      observed_capability = [1.09106, 1.09139] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      sim_005 vreg=0.975694 (low)  refgen.power=4.3462044e-07  recomputed=False
+      sim_006 vreg=1.0841 (current)  refgen.power=6.7870656e-07  recomputed=False
+      sim_007 vreg=1.19251 (high)  refgen.power=9.756018e-07  recomputed=False
+      acceptable_range = [0.975694, 0.975694] (span of injected values measured; the best refgen.power was at 0.97569)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.091065 high=1.091389  gap=0.11537140000000001  constrainable=False
+  --- vreg: ldo -> cdac
+      sim_008 baseline vreg=1.091065
+      sim_009 Vb -> 1.4  vreg=1.091248   why: Raising the bias voltage lifts the internal reference, which
+      sim_010 RFB -> 2181.49  vreg=1.091065   why: A larger feedback resistor raises the voltage fed back to th
+      sim_011 W_pass -> 82.8475  vreg=1.091389   why: Increasing the pass‑device width reduces its on‑resistance, 
+      observed_capability = [1.09106, 1.09139] from ['sim_008', 'sim_009', 'sim_010', 'sim_011']
+      sim_012 vreg=0.975694 (low)  cdac.dnl=0.11450124999999997  recomputed=True
+      sim_013 vreg=1.0841 (current)  cdac.dnl=0.19084654999999998  recomputed=True
+      sim_014 vreg=1.19251 (high)  cdac.dnl=0.21819854999999996  recomputed=True
+      acceptable_range = [0.975694, 0.975694] (span of injected values measured; the best cdac.dnl was at 0.975693599)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.091065 high=1.091389  gap=0.11537140000000001  constrainable=False
+  --- vreg: ldo -> comparator
+      sim_015 baseline vreg=1.091065
+      sim_016 Vb -> 1.4  vreg=1.091248   why: Raising the bias voltage lifts the internal reference, which
+      sim_017 RFB -> 2181.49  vreg=1.091065   why: A larger feedback resistor raises the gain of the voltage‑di
+      sim_018 W_pass -> 82.8475  vreg=1.091389   why: Widening the pass transistor reduces its on‑resistance, impr
+      observed_capability = [1.09106, 1.09139] from ['sim_015', 'sim_016', 'sim_017', 'sim_018']
+      sim_019 vreg=0.975694 (low)  comparator.power=3.0646152e-06  recomputed=False
+      sim_020 vreg=1.0841 (current)  comparator.power=4.148856e-06  recomputed=False
+      sim_021 vreg=1.19251 (high)  comparator.power=4.9470858e-06  recomputed=False
+      acceptable_range = [0.975694, 0.975694] (span of injected values measured; the best comparator.power was at 0.9)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.091065 high=1.091389  gap=0.11537140000000001  constrainable=False
+  --- vref: refgen -> cdac
+      sim_022 baseline vref=0.1810006
+      sim_023 wp_ref_mirr -> 10.6634  vref=0.2097862   why: Wider p‑mirror transistors increase the mirror current, rais
+      sim_024 l_ref_p -> 0.25  vref=0.2134709   why: Shortening the p‑device channel reduces its on‑resistance, b
+      sim_025 c_ref -> 3.89462e-14  vref=0.2166461   why: Lowering the reference capacitance reduces charge storage, a
+      observed_capability = [0.181001, 0.216646] from ['sim_022', 'sim_023', 'sim_024', 'sim_025']
+      sim_026 vref=0.364847 (low)  cdac.dnl=0.19118395499999996  recomputed=True
+      sim_027 vref=0.405386 (current)  cdac.dnl=0.19084654999999998  recomputed=True
+      sim_028 vref=0.445925 (high)  cdac.dnl=0.17905734499999995  recomputed=True
+      acceptable_range = [0.445925, 0.445925] (span of injected values measured; the best cdac.dnl was at 0.445924710)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.1810006 high=0.2166461  gap=0.22927861000000005  constrainable=False
+  --- vref: refgen -> comparator
+      sim_029 baseline vref=0.1810006
+      sim_030 wp_ref_mirr -> 10.6634  vref=0.2097862   why: Increasing the p‑mirror width raises the mirror current, whi
+      sim_031 c_ref -> 3.89462e-14  vref=0.2166461   why: Reducing the reference capacitance lowers the charge storage
+      sim_032 l_ref_n -> 0.800678  vref=0.177166   why: Increasing the n‑side inductance raises its impedance, reduc
+      observed_capability = [0.177166, 0.216646] from ['sim_029', 'sim_030', 'sim_031', 'sim_032']
+      sim_033 vref=0.364847 (low)  comparator.power=3.2095152e-06  recomputed=False
+      sim_034 vref=0.405386 (current)  comparator.power=4.148856e-06  recomputed=False
+      sim_035 vref=0.445925 (high)  comparator.power=4.3665822e-06  recomputed=False
+      acceptable_range = [0.364847, 0.364847] (span of injected values measured; the best comparator.power was at 0.3)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.177166 high=0.2166461  gap=0.14820139000000004  constrainable=False
+  --- residue: cdac -> comparator
+      sim_036 baseline residue=0.3935396
+      sim_037 c_unit -> 2.6196e-14  residue=0.3937049   why: More unit capacitance should smooth charge redistribution an
+      sim_038 wn_sw -> 1.47685  residue=0.3453348   why: Narrowing the n‑switch reduces its parasitic coupling, which
+      sim_039 l_sw_p -> 0.211062  residue=0.3940705   why: Lengthening the p‑switch adds resistance, damping transients
+      observed_capability = [0.345335, 0.39407] from ['sim_036', 'sim_037', 'sim_038', 'sim_039']
+      sim_040 residue=0.304963 (low)  comparator.power=4.1021712e-06  recomputed=False
+      sim_041 residue=0.338848 (current)  comparator.power=4.148856e-06  recomputed=False
+      sim_042 residue=0.372733 (high)  comparator.power=4.2681132e-06  recomputed=False
+      acceptable_range = [0.304963, 0.304963] (span of injected values measured; the best comparator.power was at 0.3)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.3453348 high=0.3940705  gap=0.04037141999999999  constrainable=False
+  7 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 11.8s  parsed=True
+    bandgap                RUN  [coordinator]  Positive history (criterion A) and a direct repair opportunity for the failing PSRR spec.
+        cited: ['POSITIVE', 'V_standalone', 'bandgap.psrr', 'psrr_1kHz_dB_min']
+    ldo                    RUN  [coordinator]  Repair opportunity for a currently failing spec (criterion D) with changed context (criterion C).
+        cited: ['V_standalone', 'load_reg_mV_max']
+    refgen                 RUN  [coordinator]  Positive history (criterion A) and a measurable local metric tied to the failing average‑power spec (criterion
+        cited: ['POSITIVE', 'V_standalone', 'pavg_max', 'refgen.power']
+    cdac                   RUN  [coordinator]  New coalition with positive history (criterion E) and direct repair opportunity for the failing DNL residue sp
+        cited: ['POSITIVE', 'V_standalone', 'cdac.dnl', 'dnl_residue_max', 'residue']
+    comparator             RUN  [coordinator]  New coalition with positive history (criterion E) and a measurable local metric linked to the failing average‑
+        cited: ['POSITIVE', 'V_standalone', 'comparator.power', 'pavg_max']
+  RUN ['bandgap', 'ldo', 'refgen', 'cdac', 'comparator']   SKIP (none)   planned 12.784 AES, skipped 0.000 AES
+
+=== STAGE 5  Local BO for EVERY coalition
+    bandgap              dim=13  J_local 0.387989 -> 0.301333  changed=7  init 6p/2g  OPTIMIZED improved=True  AES 2.698 of 2.698 planned local
+        term {"metric": "line_reg_mV_max", "value": 47.608, "term": 0.2722948234853951, "use": "constraint", "recomputed": false}
+        term {"metric": "psrr_1kHz_dB_min", "value": 18.23860425484544, "term": 0.09234945611994186, "use": "constraint", "recomputed": false}
+        term {"metric": "tstartup_ms_max", "value": 0.2200393, "term": 0.023345075670991002, "use": "constraint", "recomputed": false}
+    ldo                  dim=13  J_local 0.671434 -> 0.611606  changed=7  init 6p/2g  OPTIMIZED improved=True  AES 2.503 of 2.503 planned local
+        term {"metric": "load_reg_mV_max", "value": 12.972, "term": 0.6714340935446464, "use": "constraint", "recomputed": false}
+    refgen               dim= 5  J_local 6.78706e-07 -> 6.67215e-07  changed=5  init 6p/2g  OPTIMIZED improved=True  AES 0.796 of 0.796 planned local
+        term {"metric": "refgen.power", "value": 6.7870656e-07, "term": 6.787060993577181e-07, "use": "performance_objective", "recomputed": false}
+    cdac                 dim= 6  J_local 0.160261 -> 0.123171  changed=6  init 6p/2g  OPTIMIZED improved=True  AES 0.844 of 0.844 planned local
+        term {"metric": "cdac.dnl", "value": 0.19084654999999998, "term": 0.16026124440634268, "use": "performance_objective", "recomputed": true}
+    comparator           dim=17  J_local 4.14884e-06 -> 2.94373e-06  changed=11  init 6p/2g  OPTIMIZED improved=True  AES 0.943 of 0.943 planned local
+        term {"metric": "comparator.power", "value": 4.148856e-06, "term": 4.148838787065305e-06, "use": "performance_objective", "recomputed": false}
+  local search dimensions sum = 54 / 54
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+        CROSS_SPEC_TRADEOFF: responsibility specs ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max'] improved, compensation needed for ['t_decision_max', 't_settle_max', 'vmargin_diff_min']
+    V_standalone(bandgap             ) = -3.00574   2/11 mean=0.1460826 cache_hit=False  eval 80  patch abfedef67173 vs x_t 696e486d9335 (7 params differ)  AES 1.000
+        CROSS_SPEC_TRADEOFF: responsibility specs ['load_reg_mV_max'] improved, compensation needed for ['t_decision_max', 't_settle_max', 'tstartup_ms_max', 'vmargin_diff_min', 'vreg_sar_dev_mV_max']
+    V_standalone(ldo                 ) = -1.993859   3/11 mean=0.1306863 cache_hit=False  eval 81  patch 62932030bacb vs x_t 696e486d9335 (7 params differ)  AES 1.000
+    V_standalone(refgen              ) = -1.002304   4/11 mean=0.1415879 cache_hit=False  eval 82  patch 214daf5b1eb4 vs x_t 696e486d9335 (5 params differ)  AES 1.000
+    V_standalone(cdac                ) = -2.006041   3/11 mean=0.1464781 cache_hit=False  eval 83  patch 9916f9eddec9 vs x_t 696e486d9335 (6 params differ)  AES 1.000
+    V_standalone(comparator          ) = -0.005063366   5/11 mean=0.1451949 cache_hit=False  eval 84  patch 2a1aae3d321a vs x_t 696e486d9335 (11 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 5/11 mean=0.1385927  V=+0  improved=False
+    bandgap                diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    ldo                    diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    refgen                 diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    cdac                   diagnostic_case=CROSS_SPEC_TRADEOFF  (cdac.dnl improved and dnl_residue_max IMPROVED; degraded elsewhere: ['t_decision_max', 't_settle_max'])
+    comparator             diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+  experience ledger: {'local_samples': 90, 'intervention_history': 9, 'interface_history': 13, 'coordinator_history': 1, 'interactions': 2, 'sign_flips': 2}
+
+=== STAGE 7  persistent 54-D Full BO segment
+    [fullBO] eval=89 AES=115.6 n_met=5/11 mean=0.130528 worst=0.641501 cons=0 feas=None incumbent=5/11 *IMPROVED*
+    [fullBO] eval=100 AES=126.6 n_met=3/11 mean=0.123397 worst=0.633384 cons=0 feas=None incumbent=5/11
+    [fullBO] eval=125 AES=151.6 n_met=4/11 mean=0.105352 worst=0.592717 cons=0 feas=None incumbent=5/11
+    [fullBO] eval=150 AES=176.6 n_met=3/11 mean=0.091886 worst=0.581040 cons=0 feas=None incumbent=5/11
+    [fullBO] segment 'coop_r2': +70 evals (GP train 85, gp iters 70), incumbent 5 -> 5
+    +70 evaluations, 70 BO iterations over all 54 parameters (GP train 85, tr_continued=True)
+    incumbent now eval 89 (full_bo)  5/11  mean=0.1305282
+    Full BO resets=0  one_dataset=True  observations=155
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=regroup  proposed=['cdac+comparator', 'bandgap+ldo+refgen']
+    reason: Keep the successful cdac+comparator coalition and regroup the three blocks with unresolved conflicts to coordinate their trade‑offs and improve the re
+    next partition ['cdac+comparator', 'bandgap+ldo+refgen']  valid=True  total_dim=54
+
+==============================================================================
+### ROUND 3   partition ['cdac+comparator', 'bandgap+ldo+refgen']
+  x_t = Full BO eval 89 (full_bo)  5/11  mean=0.1305282   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={cdac+comparator: 23, bandgap+ldo+refgen: 31}  total=54/54
+    cdac+comparator      internal=['cdac->comparator[residue]']  in=['vreg', 'vreg', 'vref', 'vref']  out=[]
+    bandgap+ldo+refgen   internal=['bandgap->ldo[bgr_ref]', 'ldo->refgen[vreg]']  in=[]  out=['vreg', 'vreg', 'vref', 'vref']
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vreg": 1.072254, "vref": 0.396493, "residue": 0.35273})
+    cdac+comparator      mode=per_block_with_internal_injection  internal=['cdac->comparator[residue]']
+      [cdac] internal driver Xref_src cut for vref; vref_ext=0.3964927  found=True
+      [cdac] vref_ext 0.3964927 -> 0.3964927  (vref)
+      [cdac] vddh 1.8 -> 1.072254  (vreg)
+      [comparator] vresidue 1.28 -> 0.3527304  (residue)
+      [comparator] vref_ideal 0.71 -> 0.3964927  (vref)
+      [comparator] vddh 1.8 -> 1.072254  (vreg)
+    bandgap+ldo+refgen   mode=per_block_with_internal_injection  internal=['bandgap->ldo[bgr_ref]', 'ldo->refgen[vreg]']
+      [refgen] vddh 1.8 -> 1.072254  (vreg)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 6.3s  parsed=yes
+    cdac+comparator      active=['cdac.dnl']
+    bandgap+ldo+refgen   active=['ldo.psrr']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['bandgap', 'cdac', 'comparator', 'ldo', 'refgen'])
+  LLM gpt-oss:120b 9.2s  parsed=yes
+    cdac+comparator        capability []
+        proposed  ['dnl_residue_max', 'pavg_max', 'line_reg_mV_max', 'tstartup_ms_max']
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        excluded dnl_residue_max      [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        excluded pavg_max             [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        excluded line_reg_mV_max      [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        excluded tstartup_ms_max      [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        guards (all capability) (none)
+    bandgap+ldo+refgen     capability ['line_reg_mV_max', 'load_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        proposed  ['line_reg_mV_max', 'load_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        validated ['line_reg_mV_max', 'load_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        responsibility line_reg_mV_max      [DIRECT] {'owners': ['bandgap']}
+        responsibility load_reg_mV_max      [DIRECT] {'owners': ['ldo']}
+        responsibility psrr_1kHz_dB_min     [DIRECT] {'owners': ['bandgap']}
+        responsibility tstartup_ms_max      [DIRECT] {'owners': ['bandgap']}
+        respo condition line_reg_mV_max      max 27.23  <- bandgap.linereg (x1e3, rel_err 0.0523, USABLE)
+        respo condition load_reg_mV_max      max 2.55  <- ldo.loadreg (x1e3, rel_err 0.0065, USABLE)
+        respo condition psrr_1kHz_dB_min     min 21.95  <- bandgap.psrr (neg20log10, rel_err 0.0282, USABLE)
+        respo condition tstartup_ms_max      max 0.21  <- bandgap.tstart (x1e3, rel_err 0.0023, USABLE)
+        guards (all capability) (none)
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- vreg: bandgap+ldo+refgen -> cdac+comparator
+      sim_001 baseline vreg=1.089992
+      sim_002 Vb -> 1.31452  vreg=1.090443   why: Raising the bias voltage lifts the reference level, which sh
+      sim_003 RFB -> 2242.97  vreg=1.089992   why: A larger feedback resistor reduces the feedback current, dec
+      sim_004 W_pass -> 77.2928  vreg=1.090303   why: Increasing the pass‑device width lowers its on‑resistance, r
+      observed_capability = [1.08999, 1.09044] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      sim_005 vreg=0.965029 (low)  cdac.dnl=0.11032525000000001  recomputed=True
+      sim_006 vreg=1.07225 (current)  cdac.dnl=0.18609705  recomputed=True
+      sim_007 vreg=1.17948 (high)  cdac.dnl=0.21422315  recomputed=True
+      acceptable_range = [0.965029, 0.965029] (span of injected values measured; the best cdac.dnl was at 0.9650286)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.089992 high=1.090443  gap=0.12496340000000006  constrainable=False
+  --- vreg: bandgap+ldo+refgen -> cdac+comparator
+      sim_008 baseline vreg=1.089992
+      sim_009 Vb -> 1.31452  vreg=1.090443   why: Raising the bias voltage increases the gate drive of the pas
+      sim_010 RFB -> 2242.97  vreg=1.089992   why: A larger feedback resistor raises the voltage fed back to th
+      sim_011 W_pass -> 77.2928  vreg=1.090303   why: Widening the pass device reduces its on‑resistance, allowing
+      observed_capability = [1.08999, 1.09044] from ['sim_008', 'sim_009', 'sim_010', 'sim_011']
+      ROUND 1 PENDING_CAPABILITY  low=1.089992 high=1.090443  gap=None  constrainable=False
+  --- vref: bandgap+ldo+refgen -> cdac+comparator
+      sim_012 baseline vref=0.1771324
+      sim_013 wp_ref_mirr -> 10.3021  vref=0.2077034   why: Increasing the p‑mirror width raises the p‑type current, whi
+      sim_014 wn_ref_in -> 2.70839  vref=0.1801511   why: Reducing the n‑input width lowers the n‑type current, allowi
+      sim_015 l_ref_n -> 0.727396  vref=0.1730263   why: Lengthening the n‑device reduces its drive strength, decreas
+      observed_capability = [0.173026, 0.207703] from ['sim_012', 'sim_013', 'sim_014', 'sim_015']
+      sim_016 vref=0.356843 (low)  cdac.dnl=0.18707868500000002  recomputed=True
+      sim_017 vref=0.396493 (current)  cdac.dnl=0.18609705  recomputed=True
+      sim_018 vref=0.436142 (high)  cdac.dnl=0.17430421499999998  recomputed=True
+      acceptable_range = [0.436142, 0.436142] (span of injected values measured; the best cdac.dnl was at 0.43614197)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.1730263 high=0.2077034  gap=0.22843856999999998  constrainable=False
+  --- vref: bandgap+ldo+refgen -> cdac+comparator
+      sim_019 baseline vref=0.1771324
+      sim_020 wp_ref_mirr -> 10.3021  vref=0.2077034   why: Increasing the p‑mirror width raises the p‑device current, w
+      sim_021 c_ref -> 3.71839e-14  vref=0.2150986   why: Reducing the reference capacitance lessens charge storage, a
+      sim_022 l_ref_n -> 0.727396  vref=0.1730263   why: Lengthening the n‑device channel reduces its drive strength,
+      observed_capability = [0.173026, 0.215099] from ['sim_019', 'sim_020', 'sim_021', 'sim_022']
+      ROUND 1 PENDING_CAPABILITY  low=0.1730263 high=0.2150986  gap=None  constrainable=False
+  4 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 5.6s  parsed=True
+    cdac+comparator        RUN  [coordinator]  Positive history (A) and a current repair opportunity (D) for the failing dnl_residue_max spec make a local BO
+        cited: ['POSITIVE', 'V_standalone', 'cdac.dnl', 'dnl_residue_max', 'residue', 'round 1']
+    bandgap+ldo+refgen     RUN  [coordinator]  A current repair opportunity (D) for the psrr spec combined with a new coalition (E) justifies running a local
+        cited: ['ldo.psrr', 'psrr_1kHz_dB_min']
+  RUN ['cdac+comparator', 'bandgap+ldo+refgen']   SKIP (none)   planned 9.784 AES, skipped 0.000 AES
+
+=== STAGE 5  Local BO for EVERY coalition
+    cdac+comparator      dim=23  J_local 0.156899 -> 0.136423  changed=15  init 6p/2g  OPTIMIZED improved=True  AES 1.787 of 1.787 planned local
+        term {"metric": "cdac.dnl", "value": 0.18609705, "term": 0.15689867030695337, "use": "performance_objective", "recomputed": true}
+    bandgap+ldo+refgen   dim=31  J_local 1.00374 -> 0.890459  changed=16  init 6p/2g  OPTIMIZED improved=True  AES 5.997 of 5.997 planned local
+        term {"metric": "line_reg_mV_max", "value": 45.498999999999995, "term": 0.25119278417137586, "use": "constraint", "recomputed": false}
+        term {"metric": "load_reg_mV_max", "value": 11.951, "term": 0.6483001172332942, "use": "constraint", "recomputed": false}
+        term {"metric": "psrr_1kHz_dB_min", "value": 18.612011065582998, "term": 0.08229347723957645, "use": "constraint", "recomputed": false}
+        term {"metric": "tstartup_ms_max", "value": 0.2194296, "term": 0.021958430438889193, "use": "constraint", "recomputed": false}
+  local search dimensions sum = 54 / 54
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+    V_standalone(cdac+comparator     ) = -2.006217   3/11 mean=0.1385297 cache_hit=False  eval 155  patch c49616fd72f9 vs x_t 7de030d7b86b (15 params differ)  AES 1.000
+        CROSS_SPEC_TRADEOFF: responsibility specs ['line_reg_mV_max', 'load_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max'] improved, compensation needed for ['t_decision_max', 't_settle_max', 'vmargin_diff_min', 'vref_dev_max', 'vreg_sar_dev_mV_max']
+    V_standalone(bandgap+ldo+refgen  ) = -3.991784   1/11 mean=0.1201237 cache_hit=False  eval 156  patch 2278d976cfdc vs x_t 7de030d7b86b (16 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 5/11 mean=0.1305282  V=+0  improved=False
+    LOO cdac         reverted 5 params to x_t -> contribution -1.004575
+    LOO comparator   reverted 10 params to x_t -> contribution -1.001563
+    LOO bandgap      reverted 9 params to x_t -> contribution -2.98844
+    LOO ldo          reverted 5 params to x_t -> contribution -1.002796
+    LOO refgen       reverted 2 params to x_t -> contribution -1.00257
+    cdac+comparator        diagnostic_case=CROSS_SPEC_TRADEOFF  (cdac.dnl improved and dnl_residue_max IMPROVED; degraded elsewhere: ['pavg_max', 't_settle_max', 'tstartup_ms_)
+    bandgap+ldo+refgen     diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+  experience ledger: {'local_samples': 135, 'intervention_history': 11, 'interface_history': 17, 'coordinator_history': 2, 'interactions': 2, 'sign_flips': 2}
+
+=== STAGE 7  persistent 54-D Full BO segment
+    [fullBO] eval=167 AES=204.9 n_met=5/11 mean=0.078269 worst=0.504710 cons=0 feas=None incumbent=5/11 *IMPROVED*
+    [fullBO] eval=169 AES=206.9 n_met=5/11 mean=0.077328 worst=0.494899 cons=0 feas=None incumbent=5/11 *IMPROVED*
+    [fullBO] eval=170 AES=207.9 n_met=5/11 mean=0.076421 worst=0.488260 cons=0 feas=None incumbent=5/11 *IMPROVED*
+    [fullBO] eval=171 AES=208.9 n_met=5/11 mean=0.074768 worst=0.480599 cons=0 feas=None incumbent=5/11 *IMPROVED*
+    [fullBO] eval=172 AES=209.9 n_met=5/11 mean=0.071892 worst=0.474876 cons=0 feas=None incumbent=5/11 *IMPROVED*
+    [fullBO] eval=174 AES=211.9 n_met=6/11 mean=0.070685 worst=0.471886 cons=0 feas=None incumbent=6/11 *IMPROVED*
+    [fullBO] eval=175 AES=212.9 n_met=5/11 mean=0.070991 worst=0.470460 cons=0 feas=None incumbent=6/11
+    [fullBO] eval=179 AES=216.9 n_met=6/11 mean=0.070093 worst=0.463327 cons=0 feas=None incumbent=6/11 *IMPROVED*
+    [fullBO] eval=180 AES=217.9 n_met=6/11 mean=0.070011 worst=0.462139 cons=0 feas=None incumbent=6/11 *IMPROVED*
+    [fullBO] eval=198 AES=235.9 n_met=6/11 mean=0.061074 worst=0.436028 cons=0 feas=None incumbent=6/11 *IMPROVED*
+    [fullBO] eval=199 AES=236.9 n_met=6/11 mean=0.061025 worst=0.430359 cons=0 feas=None incumbent=6/11 *IMPROVED*
+    [fullBO] eval=200 AES=237.9 n_met=6/11 mean=0.060898 worst=0.437521 cons=0 feas=None incumbent=6/11 *IMPROVED*
+    [fullBO] eval=205 AES=242.9 n_met=7/11 mean=0.059943 worst=0.431375 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=207 AES=244.9 n_met=7/11 mean=0.058636 worst=0.429594 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=208 AES=245.9 n_met=7/11 mean=0.058452 worst=0.427738 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=209 AES=246.9 n_met=7/11 mean=0.058381 worst=0.427417 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=210 AES=247.9 n_met=7/11 mean=0.058327 worst=0.427545 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=211 AES=248.9 n_met=7/11 mean=0.058269 worst=0.427481 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=213 AES=250.9 n_met=7/11 mean=0.057880 worst=0.426902 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=214 AES=251.9 n_met=7/11 mean=0.056824 worst=0.424834 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=215 AES=252.9 n_met=7/11 mean=0.056569 worst=0.424054 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=216 AES=253.9 n_met=7/11 mean=0.056478 worst=0.423924 cons=0 feas=None incumbent=7/11 *IMPROVED*
+    [fullBO] eval=218 AES=255.9 n_met=8/11 mean=0.056470 worst=0.423077 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=225 AES=262.9 n_met=7/11 mean=0.056091 worst=0.424834 cons=0 feas=None incumbent=8/11
+    [fullBO] segment 'coop_r3': +70 evals (GP train 162, gp iters 70), incumbent 5 -> 8
+    +70 evaluations, 70 BO iterations over all 54 parameters (GP train 162, tr_continued=True)
+    incumbent now eval 218 (full_bo)  8/11  mean=0.05647018
+    Full BO resets=0  one_dataset=True  observations=232
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=regroup  proposed=['cdac+comparator+ldo', 'bandgap', 'refgen']
+    reason: Keep the CROSS_SPEC_TRADEOFF direction (cdac+comparator) and add ldo to help compensate its degraded vreg and timing specs; isolate bandgap and refgen
+    next partition ['cdac+comparator+ldo', 'bandgap', 'refgen']  valid=True  total_dim=54
+
+==============================================================================
+### ROUND 4   partition ['cdac+comparator+ldo', 'bandgap', 'refgen']
+  x_t = Full BO eval 218 (full_bo)  8/11  mean=0.05647018   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={cdac+comparator+ldo: 36, bandgap: 13, refgen: 5}  total=54/54
+    cdac+comparator+ldo  internal=['ldo->cdac[vreg]', 'ldo->comparator[vreg]', 'cdac->comparator[residue]']  in=['bgr_ref', 'vref', 'vref']  out=['vreg']
+    bandgap              internal=[]  in=[]  out=['bgr_ref']
+    refgen               internal=[]  in=['vreg']  out=['vref', 'vref']
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vreg": 1.058331, "vref": 0.389479, "residue": 0.280776})
+    cdac+comparator+ldo  mode=per_block_with_internal_injection  internal=['ldo->cdac[vreg]', 'ldo->comparator[vreg]', 'cdac->comparator[residue]']
+      [cdac] internal driver Xref_src cut for vref; vref_ext=0.389479  found=True
+      [cdac] vref_ext 0.389479 -> 0.389479  (vref)
+      [cdac] vddh 1.8 -> 1.058331  (vreg)
+      [comparator] vresidue 1.28 -> 0.2807764  (residue)
+      [comparator] vref_ideal 0.71 -> 0.389479  (vref)
+      [comparator] vddh 1.8 -> 1.058331  (vreg)
+    bandgap              mode=single_block
+    refgen               mode=single_block
+      [refgen] vddh 1.8 -> 1.058331  (vreg)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 5.3s  parsed=yes
+    cdac+comparator+ldo  active=['cdac.dnl', 'ldo.line_reg', 'ldo.load_reg']
+    bandgap              active=['bandgap.line_reg']
+    refgen               active=['refgen.reference_accuracy']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['bandgap', 'cdac', 'comparator', 'ldo', 'refgen'])
+  LLM gpt-oss:120b 8.4s  parsed=yes
+    cdac+comparator+ldo    capability ['load_reg_mV_max']
+        proposed  ['dnl_residue_max', 'load_reg_mV_max']
+        validated ['load_reg_mV_max']
+        responsibility load_reg_mV_max      [DIRECT] {'owners': ['ldo']}
+        excluded dnl_residue_max      [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        respo condition load_reg_mV_max      max 2.55  <- ldo.loadreg (x1e3, rel_err 0.0065, USABLE)
+        guards (all capability) (none)
+    bandgap                capability ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        proposed  ['line_reg_mV_max']
+        validated ['line_reg_mV_max']
+        responsibility line_reg_mV_max      [DIRECT] {'owners': ['bandgap']}
+        respo condition line_reg_mV_max      max 27.23  <- bandgap.linereg (x1e3, rel_err 0.0523, USABLE)
+        guard condition psrr_1kHz_dB_min     min 21.95  <- bandgap.psrr (neg20log10, rel_err 0.0282, USABLE)
+        guard condition tstartup_ms_max      max 0.21  <- bandgap.tstart (x1e3, rel_err 0.0023, USABLE)
+        guards (all capability) ['psrr_1kHz_dB_min', 'tstartup_ms_max']
+    refgen                 capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- vreg: cdac+comparator+ldo -> refgen
+      sim_001 baseline vreg=1.085557
+      sim_002 Vb -> 1.13641  vreg=1.085995   why: Raising the bias voltage lifts the internal reference, which
+      sim_003 RFB -> 400  vreg=1.085557   why: Reducing the feedback resistor lowers the divider ratio, whi
+      sim_004 W_pass -> 68.9695  vreg=1.085755   why: A wider pass transistor reduces its on‑resistance, decreasin
+      observed_capability = [1.08556, 1.086] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      sim_005 vreg=0.952498 (low)  refgen.reference_accuracy=0.28457944999999996  recomputed=True
+      sim_006 vreg=1.05833 (current)  refgen.reference_accuracy=0.31288819999999995  recomputed=True
+      sim_007 vreg=1.16416 (high)  refgen.reference_accuracy=0.33167275  recomputed=True
+      acceptable_range = [0.952498, 0.952498] (span of injected values measured; the best refgen.reference_accuracy w)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.085557 high=1.085995  gap=0.1330591000000002  constrainable=False
+  --- bgr_ref: bandgap -> cdac+comparator+ldo
+      NO_EVIDENCE -- no assembled observable to ground either side
+  --- vref: refgen -> cdac+comparator+ldo
+      sim_008 baseline vref=0.2162773
+      sim_009 wp_ref_mirr -> 10.4091  vref=0.2551642   why: A larger mirror width raises the bias current, which tends t
+      sim_010 wn_ref_in -> 1.96633  vref=0.2223474   why: Reducing the input NMOS width lowers its drive strength, whi
+      sim_011 l_ref_n -> 0.781865  vref=0.2112593   why: Lengthening the NMOS channel increases its resistance, furth
+      observed_capability = [0.211259, 0.255164] from ['sim_008', 'sim_009', 'sim_010', 'sim_011']
+      sim_012 vref=0.350531 (low)  cdac.dnl=0.14513704999999996  recomputed=True
+      sim_013 vref=0.389479 (current)  cdac.dnl=0.14431529999999998  recomputed=True
+      sim_014 vref=0.428427 (high)  cdac.dnl=0.13296524999999998  recomputed=True
+      acceptable_range = [0.428427, 0.428427] (span of injected values measured; the best cdac.dnl was at 0.428426900)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.2112593 high=0.2551642  gap=0.17326270000000005  constrainable=False
+  --- vref: refgen -> cdac+comparator+ldo
+      sim_015 baseline vref=0.2162773
+      sim_016 wp_ref_mirr -> 10.4091  vref=0.2551642   why: Increasing the mirror width raises the reference current, wh
+      sim_017 l_ref_p -> 0.25  vref=0.2182626   why: Shortening the PMOS length reduces its on‑resistance, allowi
+      sim_018 wn_ref_in -> 4.06633  vref=0.2114217   why: A larger input NMOS width improves drive strength, increasin
+      observed_capability = [0.211422, 0.255164] from ['sim_015', 'sim_016', 'sim_017', 'sim_018']
+      ROUND 1 PENDING_CAPABILITY  low=0.2114217 high=0.2551642  gap=None  constrainable=False
+  4 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 11.8s  parsed=True
+    cdac+comparator+ldo    RUN  [coordinator]  Current repair opportunity (D) – the coalition’s active metrics map to the specs that are presently out of spe
+        cited: ['CROSS_SPEC_TRADEOFF', 'V_standalone', 'cdac.dnl', 'dnl_residue_max', 'ldo.line_reg', 'ldo.load_reg']
+    bandgap                SKIP [coordinator]  Without a current repair target (D) or fresh trade‑off/mismatch evidence, the only positive history is old and
+        cited: ['POSITIVE', 'V_standalone', 'bandgap.line_reg', 'dnl_residue_max', 'line_reg_mV_max', 'load_reg_mV_max']
+    refgen                 SKIP [coordinator]  Lacking a direct repair opportunity for the failing specifications and without fresh evidence, the coalition i
+        cited: ['POSITIVE', 'V_standalone', 'refgen.reference_accuracy']
+  RUN ['cdac+comparator+ldo']   SKIP ['bandgap', 'refgen']   planned 10.784 AES, skipped 5.494 AES
+
+=== STAGE 5  Local BO for EVERY coalition  (SKIP: ['bandgap', 'refgen'])
+    cdac+comparator+ldo  dim=36  J_local 0.423207 -> 0.41701  changed=25  init 6p/2g  OPTIMIZED improved=True  AES 4.290 of 4.290 planned local
+        term {"metric": "load_reg_mV_max", "value": 6.292, "term": 0.4232074191359422, "use": "constraint", "recomputed": false}
+    bandgap              SKIP -- 0 simulations (3.6982 AES not spent): Without a current repair target (D) or fresh trade‑off/mismatch evidence, the only positiv
+    refgen               SKIP -- 0 simulations (1.7956 AES not spent): Lacking a direct repair opportunity for the failing specifications and without fresh evide
+  local search dimensions sum = 36 / 54  (2 coalition(s) SKIPped, so the searched dimensions are deliberately below the partition total)
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+        CROSS_SPEC_TRADEOFF: responsibility specs ['load_reg_mV_max'] improved, compensation needed for ['dnl_residue_max', 't_decision_max', 't_settle_max', 'tstartup_ms_max', 'vmargin_diff_min', 'vreg_sar_dev_mV_max']
+    V_standalone(cdac+comparator+ldo ) = -2.014722   6/11 mean=0.07316196 cache_hit=False  eval 232  patch 3ee80ba40487 vs x_t ba28cf366db7 (25 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 8/11 mean=0.05647018  V=+0  improved=False
+    LOO cdac         reverted 5 params to x_t -> contribution -0.008498793
+    LOO comparator   reverted 7 params to x_t -> contribution -0.007785729
+    LOO ldo          reverted 13 params to x_t -> contribution +0.0003493857
+    cdac+comparator+ldo    diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+  experience ledger: {'local_samples': 162, 'intervention_history': 12, 'interface_history': 21, 'coordinator_history': 3, 'interactions': 2, 'sign_flips': 2}
+
+  SKIP accounting: planned 10.784 AES, actual local+patch 5.290 AES, skipped 5.494 AES -> 5.494 AES returned to the Full BO segment
+
+=== STAGE 7  persistent 54-D Full BO segment
+    segment budget 70 + 5.494 returned = 75.494 AES (same optimizer, same dataset, no reset)
+    [fullBO] eval=242 AES=286.6 n_met=8/11 mean=0.055113 worst=0.424704 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=244 AES=288.6 n_met=8/11 mean=0.052838 worst=0.421769 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=250 AES=294.6 n_met=7/11 mean=0.050835 worst=0.416008 cons=0 feas=None incumbent=8/11
+    [fullBO] eval=275 AES=319.6 n_met=6/11 mean=0.040271 worst=0.382567 cons=0 feas=None incumbent=8/11
+    [fullBO] eval=300 AES=344.6 n_met=5/11 mean=0.041114 worst=0.381593 cons=0 feas=None incumbent=8/11
+    [fullBO] eval=306 AES=350.6 n_met=8/11 mean=0.035155 worst=0.365987 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=309 AES=353.6 n_met=8/11 mean=0.035022 worst=0.367403 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] segment 'coop_r4': +75 evals (GP train 236, gp iters 75), incumbent 8 -> 8
+    +75 evaluations, 75 BO iterations over all 54 parameters (GP train 236, tr_continued=True)
+    incumbent now eval 309 (full_bo)  8/11  mean=0.03502172
+    Full BO resets=0  one_dataset=True  observations=311
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=split  proposed=['ldo', 'cdac', 'comparator', 'bandgap', 'refgen']
+    reason: The previous coalition showed local‑system mismatch; ldo helped load_reg while cdac and comparator hurt the system, so we isolate them to restore fide
+    next partition ['ldo', 'cdac', 'comparator', 'bandgap', 'refgen']  valid=True  total_dim=54
+
+==============================================================================
+### ROUND 5   partition ['ldo', 'cdac', 'comparator', 'bandgap', 'refgen']
+  x_t = Full BO eval 309 (full_bo)  8/11  mean=0.03502172   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={ldo: 13, cdac: 6, comparator: 17, bandgap: 13, refgen: 5}  total=54/54
+    ldo                  internal=[]  in=['bgr_ref']  out=['vreg', 'vreg', 'vreg']
+    cdac                 internal=[]  in=['vreg', 'vref']  out=['residue']
+    comparator           internal=[]  in=['vreg', 'vref', 'residue']  out=[]
+    bandgap              internal=[]  in=[]  out=['bgr_ref']
+    refgen               internal=[]  in=['vreg']  out=['vref', 'vref']
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vreg": 1.070973, "vref": 0.39681, "residue": 0.26992})
+    ldo                  mode=single_block
+    cdac                 mode=single_block
+      [cdac] internal driver Xref_src cut for vref; vref_ext=0.3968104  found=True
+      [cdac] vref_ext 0.3968104 -> 0.3968104  (vref)
+      [cdac] vddh 1.8 -> 1.070973  (vreg)
+    comparator           mode=single_block
+      [comparator] vresidue 1.28 -> 0.2699198  (residue)
+      [comparator] vref_ideal 0.71 -> 0.3968104  (vref)
+      [comparator] vddh 1.8 -> 1.070973  (vreg)
+    bandgap              mode=single_block
+    refgen               mode=single_block
+      [refgen] vddh 1.8 -> 1.070973  (vreg)
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 5.9s  parsed=yes
+    ldo                  active=['ldo.load_reg']
+    cdac                 active=['cdac.dnl']
+    comparator           active=['comparator.decision_delay']
+    bandgap              active=['bandgap.line_reg']
+    refgen               active=['refgen.reference_accuracy']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['bandgap', 'cdac', 'comparator', 'ldo', 'refgen'])
+  LLM gpt-oss:120b 6.5s  parsed=yes
+    ldo                    capability ['load_reg_mV_max']
+        proposed  ['load_reg_mV_max', 't_settle_max']
+        validated ['load_reg_mV_max']
+        responsibility load_reg_mV_max      [DIRECT] {'owners': ['ldo']}
+        excluded t_settle_max         [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        respo condition load_reg_mV_max      max 2.55  <- ldo.loadreg (x1e3, rel_err 0.0065, USABLE)
+        guards (all capability) (none)
+    cdac                   capability []
+        proposed  ['dnl_residue_max']
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        excluded dnl_residue_max      [MEASURED_EFFECT] moved it in the assembled circuit before, but no member measures it locally
+        guards (all capability) (none)
+    comparator             capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+    bandgap                capability ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition line_reg_mV_max      max 27.23  <- bandgap.linereg (x1e3, rel_err 0.0523, USABLE)
+        guard condition psrr_1kHz_dB_min     min 21.95  <- bandgap.psrr (neg20log10, rel_err 0.0282, USABLE)
+        guard condition tstartup_ms_max      max 0.21  <- bandgap.tstart (x1e3, rel_err 0.0023, USABLE)
+        guards (all capability) ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+    refgen                 capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- vreg: ldo -> refgen
+      sim_001 baseline vreg=1.08594
+      sim_002 Vb -> 1.17571  vreg=1.086327   why: Vb is the reference voltage for the LDO, so raising it shoul
+      sim_003 RFB -> 2699.05  vreg=1.08594   why: Increasing the feedback resistor raises the feedback divisio
+      sim_004 W_pass -> 70.398  vreg=1.08611   why: A wider pass transistor reduces its on‑resistance, allowing 
+      observed_capability = [1.08594, 1.08633] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      sim_005 vreg=0.963876 (low)  refgen.reference_accuracy=0.25337175  recomputed=True
+      sim_006 vreg=1.07097 (current)  refgen.reference_accuracy=0.27927949999999996  recomputed=True
+      sim_007 vreg=1.17807 (high)  refgen.reference_accuracy=0.29719255000000006  recomputed=True
+      acceptable_range = [0.963876, 0.963876] (span of injected values measured; the best refgen.reference_accuracy w)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.08594 high=1.086327  gap=0.1220642999999999  constrainable=False
+  --- vreg: ldo -> cdac
+      sim_008 baseline vreg=1.08594
+      sim_009 Vb -> 1.17571  vreg=1.086327   why: Raising the bias voltage lifts the reference level, which sh
+      sim_010 RFB -> 2699.05  vreg=1.08594   why: A larger feedback resistor raises the loop gain and the set‑
+      sim_011 W_M1 -> 53.2167  vreg=1.085724   why: Increasing the input transistor width reduces its on‑resista
+      observed_capability = [1.08572, 1.08633] from ['sim_008', 'sim_009', 'sim_010', 'sim_011']
+      sim_012 vreg=0.963876 (low)  cdac.dnl=0.05508089999999999  recomputed=True
+      sim_013 vreg=1.07097 (current)  cdac.dnl=0.1288508  recomputed=True
+      sim_014 vreg=1.17807 (high)  cdac.dnl=0.16317009999999998  recomputed=True
+      acceptable_range = [0.963876, 0.963876] (span of injected values measured; the best cdac.dnl was at 0.9638757)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.085724 high=1.086327  gap=0.12184829999999991  constrainable=False
+  --- vreg: ldo -> comparator
+      sim_015 baseline vreg=1.08594
+      sim_016 Vb -> 1.17571  vreg=1.086327   why: Raising the bias voltage lifts the reference level, which sh
+      sim_017 RFB -> 2699.05  vreg=1.08594   why: A larger feedback resistor raises the loop gain and the set‑
+      sim_018 W_M1 -> 53.2167  vreg=1.085724   why: Increasing the input transistor width reduces its on‑resista
+      observed_capability = [1.08572, 1.08633] from ['sim_015', 'sim_016', 'sim_017', 'sim_018']
+      sim_019 vreg=0.963876 (low)  comparator.decision_delay=3e-08  recomputed=False
+      sim_020 vreg=1.07097 (current)  comparator.decision_delay=3e-08  recomputed=False
+      sim_021 vreg=1.17807 (high)  comparator.decision_delay=2.2934261e-08  recomputed=False
+      acceptable_range = [1.17807, 1.17807] (span of injected values measured; the best comparator.decision_delay w)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.085724 high=1.086327  gap=0.09174330000000008  constrainable=False
+  --- residue: cdac -> comparator
+      sim_022 baseline residue=0.327256
+      sim_023 c_msb -> 2.49317e-13  residue=0.3334898   why: Increasing the MSB capacitance improves charge‑sharing accur
+      sim_024 l_sw_n -> 0.15  residue=0.3193841   why: Shortening the NMOS switch length reduces its on‑resistance,
+      sim_025 wn_sw -> 2.90263  residue=0.3679112   why: Widening the NMOS switch lowers resistance and charge inject
+      observed_capability = [0.319384, 0.367911] from ['sim_022', 'sim_023', 'sim_024', 'sim_025']
+      sim_026 residue=0.242928 (low)  comparator.decision_delay=3e-08  recomputed=False
+      sim_027 residue=0.26992 (current)  comparator.decision_delay=3e-08  recomputed=False
+      sim_028 residue=0.296912 (high)  comparator.decision_delay=3e-08  recomputed=False
+      acceptable_range = [0.242928, 0.242928] (span of injected values measured; the best comparator.decision_delay w)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.3193841 high=0.3679112  gap=0.07645628000000002  constrainable=False
+  --- bgr_ref: bandgap -> ldo
+      NO_EVIDENCE -- no assembled observable to ground either side
+  --- vref: refgen -> cdac
+      sim_029 baseline vref=0.256207
+      sim_030 wp_ref_mirr -> 10.1234  vref=0.3022536   why: Larger p‑mirror width raises the reference current, pushing 
+      sim_031 wn_ref_in -> 4.1843  vref=0.2492543   why: Wider input n‑device increases its conductance, raising the 
+      sim_032 l_ref_p -> 0.25  vref=0.2486963   why: Shortening the p‑device reduces its channel resistance, boos
+      observed_capability = [0.248696, 0.302254] from ['sim_029', 'sim_030', 'sim_031', 'sim_032']
+      sim_033 vref=0.357129 (low)  cdac.dnl=0.13444211999999997  recomputed=True
+      sim_034 vref=0.39681 (current)  cdac.dnl=0.1288508  recomputed=True
+      sim_035 vref=0.436491 (high)  cdac.dnl=0.11515117999999996  recomputed=True
+      acceptable_range = [0.436491, 0.436491] (span of injected values measured; the best cdac.dnl was at 0.436491440)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.2486963 high=0.3022536  gap=0.13423784000000005  constrainable=False
+  --- vref: refgen -> comparator
+      sim_036 baseline vref=0.256207
+      sim_037 wp_ref_mirr -> 10.1234  vref=0.3022536   why: Wider p‑mirror increases the p‑type current, raising the nod
+      sim_038 l_ref_n -> 0.25  vref=0.2639752   why: Shortening the n‑device channel reduces its on‑resistance, i
+      sim_039 c_ref -> 4.20196e-14  vref=0.2003714   why: Larger reference capacitance slows the charging node, effect
+      observed_capability = [0.200371, 0.302254] from ['sim_036', 'sim_037', 'sim_038', 'sim_039']
+      sim_040 vref=0.357129 (low)  comparator.decision_delay=3e-08  recomputed=False
+      sim_041 vref=0.39681 (current)  comparator.decision_delay=3e-08  recomputed=False
+      sim_042 vref=0.436491 (high)  comparator.decision_delay=1.1492673e-08  recomputed=False
+      acceptable_range = [0.436491, 0.436491] (span of injected values measured; the best comparator.decision_delay w)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.2003714 high=0.3022536  gap=0.13423784000000005  constrainable=False
+  7 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 8.5s  parsed=True
+    ldo                    RUN  [coordinator]  D – a measurable local metric (ldo.load_reg) is tied to a spec that is currently failing, providing a concrete
+        cited: ['ldo.load_reg', 'load_reg_mV_max']
+    cdac                   RUN  [coordinator]  D – the cdac.dnl metric is linked to the failing dnl_residue_max spec, giving a clear repair hypothesis.
+        cited: ['cdac.dnl', 'dnl_residue_max', 'residue']
+    comparator             SKIP [coordinator]  B – repeated non‑positive V_standalone with unchanged context and no positive or trade‑off evidence; no curren
+        cited: ['POSITIVE', 'V_standalone', 'boundary', 'comparator.decision_delay', 'unchanged context']
+    bandgap                SKIP [coordinator]  B – repeated non‑positive outcomes with unchanged context and no positive/history evidence for this metric.
+        cited: ['POSITIVE', 'V_standalone', 'bandgap.line_reg', 'boundary', 'unchanged context']
+    refgen                 SKIP [coordinator]  B – repeated non‑positive V_standalone with unchanged conditions and no current repair opportunity.
+        cited: ['POSITIVE', 'V_standalone', 'refgen.reference_accuracy']
+  RUN ['ldo', 'cdac']   SKIP ['comparator', 'bandgap', 'refgen']   planned 12.784 AES, skipped 7.437 AES
+
+=== STAGE 5  Local BO for EVERY coalition  (SKIP: ['comparator', 'bandgap', 'refgen'])
+    ldo                  dim=13  J_local 0.367795 -> 0.325218  changed=13  init 6p/2g  OPTIMIZED improved=True  AES 2.503 of 2.503 planned local
+        term {"metric": "load_reg_mV_max", "value": 5.517, "term": 0.36779471922647833, "use": "constraint", "recomputed": false}
+    cdac                 dim= 6  J_local 0.114143 -> 0.107411  changed=6  init 6p/2g  OPTIMIZED improved=True  AES 0.844 of 0.844 planned local
+        term {"metric": "cdac.dnl", "value": 0.1288508, "term": 0.11414333940322317, "use": "performance_objective", "recomputed": true}
+    comparator           SKIP -- 0 simulations (1.9432 AES not spent): B – repeated non‑positive V_standalone with unchanged context and no positive or trade‑off
+    bandgap              SKIP -- 0 simulations (3.6982 AES not spent): B – repeated non‑positive outcomes with unchanged context and no positive/history evidence
+    refgen               SKIP -- 0 simulations (1.7956 AES not spent): B – repeated non‑positive V_standalone with unchanged conditions and no current repair opp
+  local search dimensions sum = 19 / 54  (3 coalition(s) SKIPped, so the searched dimensions are deliberately below the partition total)
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+        CROSS_SPEC_TRADEOFF: responsibility specs ['load_reg_mV_max'] improved, compensation needed for ['pavg_max', 't_decision_max', 'vmargin_diff_min', 'vreg_sar_dev_mV_max']
+    V_standalone(ldo                 ) = -1.00108   7/11 mean=0.03618029 cache_hit=False  eval 311  patch fc7278b1e3af vs x_t 06ba4c1fa5b7 (13 params differ)  AES 1.000
+    V_standalone(cdac                ) = -0.01298995   8/11 mean=0.0491271 cache_hit=False  eval 312  patch 9536875a91f0 vs x_t 06ba4c1fa5b7 (6 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 8/11 mean=0.03502172  V=+0  improved=False
+    ldo                    diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    cdac                   diagnostic_case=LOCAL_SYSTEM_MISMATCH  (cdac.dnl improved but dnl_residue_max is DEGRADED)
+  experience ledger: {'local_samples': 180, 'intervention_history': 14, 'interface_history': 28, 'coordinator_history': 4, 'interactions': 2, 'sign_flips': 2}
+
+  SKIP accounting: planned 12.784 AES, actual local+patch 5.347 AES, skipped 7.437 AES -> 7.437 AES returned to the Full BO segment
+
+=== STAGE 7  persistent 54-D Full BO segment
+    segment budget 70 + 7.437 returned = 77.437 AES (same optimizer, same dataset, no reset)
+    [fullBO] eval=316 AES=370.1 n_met=8/11 mean=0.033768 worst=0.348742 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=317 AES=371.1 n_met=8/11 mean=0.033040 worst=0.350401 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=325 AES=379.1 n_met=8/11 mean=0.033575 worst=0.351970 cons=0 feas=None incumbent=8/11
+    [fullBO] eval=326 AES=380.1 n_met=8/11 mean=0.031638 worst=0.344136 cons=0 feas=None incumbent=8/11 *IMPROVED*
+    [fullBO] eval=327 AES=381.1 n_met=9/11 mean=0.031562 worst=0.339036 cons=0 feas=None incumbent=9/11 *IMPROVED*
+    [fullBO] eval=329 AES=383.1 n_met=9/11 mean=0.031154 worst=0.340830 cons=0 feas=None incumbent=9/11 *IMPROVED*
+    [fullBO] eval=336 AES=390.1 n_met=10/11 mean=0.030540 worst=0.335938 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=344 AES=398.1 n_met=10/11 mean=0.030168 worst=0.331849 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=346 AES=400.1 n_met=10/11 mean=0.030160 worst=0.331761 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=350 AES=404.1 n_met=10/11 mean=0.030335 worst=0.333682 cons=0 feas=None incumbent=10/11
+    [fullBO] eval=358 AES=412.1 n_met=10/11 mean=0.029872 worst=0.328594 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=361 AES=415.1 n_met=10/11 mean=0.029864 worst=0.328506 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=362 AES=416.1 n_met=10/11 mean=0.029541 worst=0.324950 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=367 AES=421.1 n_met=10/11 mean=0.029296 worst=0.322259 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=369 AES=423.1 n_met=10/11 mean=0.029008 worst=0.319092 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=375 AES=429.1 n_met=10/11 mean=0.029173 worst=0.320905 cons=0 feas=None incumbent=10/11
+    [fullBO] eval=376 AES=430.1 n_met=10/11 mean=0.028668 worst=0.315344 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=377 AES=431.1 n_met=10/11 mean=0.027829 worst=0.306122 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=381 AES=435.1 n_met=10/11 mean=0.026765 worst=0.294411 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=389 AES=443.1 n_met=10/11 mean=0.026300 worst=0.289298 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] segment 'coop_r5': +77 evals (GP train 313, gp iters 77), incumbent 8 -> 10
+    +77 evaluations, 77 BO iterations over all 54 parameters (GP train 313, tr_continued=True)
+    incumbent now eval 389 (full_bo)  10/11  mean=0.02629979
+    Full BO resets=0  one_dataset=True  observations=390
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=regroup  proposed=['ldo+refgen', 'cdac+comparator', 'bandgap']
+    reason: Merge blocks with unresolved interface conflicts to internalise them and restore local‑system fidelity, while keeping bandgap alone since it showed a 
+    next partition ['ldo+refgen', 'cdac+comparator', 'bandgap']  valid=True  total_dim=54
+
+==============================================================================
+### ROUND 6   partition ['ldo+refgen', 'cdac+comparator', 'bandgap']
+  x_t = Full BO eval 389 (full_bo)  10/11  mean=0.02629979   <- CURRENT GLOBAL INCUMBENT
+  partition valid=True []  dims={ldo+refgen: 18, cdac+comparator: 23, bandgap: 13}  total=54/54
+    ldo+refgen           internal=['ldo->refgen[vreg]']  in=['bgr_ref']  out=['vreg', 'vreg', 'vref', 'vref']
+    cdac+comparator      internal=['cdac->comparator[residue]']  in=['vreg', 'vreg', 'vref', 'vref']  out=[]
+    bandgap              internal=[]  in=[]  out=['bgr_ref']
+
+=== STAGE 2  coalition-aware evaluators (boundary {"vreg": 1.06194, "vref": 0.397117, "residue": 0.267286})
+    ldo+refgen           mode=per_block_with_internal_injection  internal=['ldo->refgen[vreg]']
+      [refgen] vddh 1.8 -> 1.06194  (vreg)
+    cdac+comparator      mode=per_block_with_internal_injection  internal=['cdac->comparator[residue]']
+      [cdac] internal driver Xref_src cut for vref; vref_ext=0.3971166  found=True
+      [cdac] vref_ext 0.3971166 -> 0.3971166  (vref)
+      [cdac] vddh 1.8 -> 1.06194  (vreg)
+      [comparator] vresidue 1.28 -> 0.2672858  (residue)
+      [comparator] vref_ideal 0.71 -> 0.3971166  (vref)
+      [comparator] vddh 1.8 -> 1.06194  (vreg)
+    bandgap              mode=single_block
+
+=== STAGE 3  Coordinator active-metric selection
+  LLM gpt-oss:120b 3.9s  parsed=yes
+    ldo+refgen           active=['ldo.load_reg']
+    cdac+comparator      active=['comparator.margin']
+    bandgap              active=['bandgap.line_reg']
+
+=== STAGE 3b  Coordinator assigns responsibility specs per coalition (multi-condition Local BO)
+  responsibility = CURRENT bottleneck, not capability (local values measured for ['bandgap', 'cdac', 'comparator', 'ldo', 'refgen'])
+  LLM gpt-oss:120b 4.1s  parsed=yes
+    ldo+refgen             capability ['load_reg_mV_max']
+        proposed  ['load_reg_mV_max']
+        validated ['load_reg_mV_max']
+        responsibility load_reg_mV_max      [DIRECT] {'owners': ['ldo']}
+        respo condition load_reg_mV_max      max 2.55  <- ldo.loadreg (x1e3, rel_err 0.0065, USABLE)
+        guards (all capability) (none)
+    cdac+comparator        capability []
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guards (all capability) (none)
+    bandgap                capability ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+        proposed  (none)
+        validated (none)  -> no responsibility spec: keeps the guards and falls back to the single active metric
+        guard condition line_reg_mV_max      max 27.23  <- bandgap.linereg (x1e3, rel_err 0.0523, USABLE)
+        guard condition psrr_1kHz_dB_min     min 21.95  <- bandgap.psrr (neg20log10, rel_err 0.0282, USABLE)
+        guard condition tstartup_ms_max      max 0.21  <- bandgap.tstart (x1e3, rel_err 0.0023, USABLE)
+        guards (all capability) ['line_reg_mV_max', 'psrr_1kHz_dB_min', 'tstartup_ms_max']
+
+=== STAGE 4  cross-coalition characterisation + negotiation
+  --- vreg: ldo+refgen -> cdac+comparator
+      sim_001 baseline vreg=1.085901
+      sim_002 RFB -> 2801.86  vreg=1.085901   why: Increasing the feedback resistor raises the gain of the volt
+      sim_003 Vb -> 1.19547  vreg=1.086154   why: A higher bias voltage lifts the internal reference level, pu
+      sim_004 W_pass -> 75.3058  vreg=1.086035   why: Widening the pass transistor reduces its on‑resistance, decr
+      observed_capability = [1.0859, 1.08615] from ['sim_001', 'sim_002', 'sim_003', 'sim_004']
+      ROUND 1 PENDING_CAPABILITY  low=1.085901 high=1.086154  gap=None  constrainable=False
+  --- vreg: ldo+refgen -> cdac+comparator
+      sim_005 baseline vreg=1.085901
+      sim_006 Vb -> 1.19547  vreg=1.086154   why: Raising the bias voltage lifts the internal reference, which
+      sim_007 RFB -> 2801.86  vreg=1.085901   why: A larger feedback resistor raises the feedback gain, driving
+      sim_008 W_pass -> 75.3058  vreg=1.086035   why: Increasing the pass‑device width reduces its on‑resistance, 
+      observed_capability = [1.0859, 1.08615] from ['sim_005', 'sim_006', 'sim_007', 'sim_008']
+      sim_009 vreg=0.955746 (low)  comparator.margin=0.00051572  recomputed=False
+      sim_010 vreg=1.06194 (current)  comparator.margin=0.00064212  recomputed=False
+      sim_011 vreg=1.16813 (high)  comparator.margin=0.000786  recomputed=False
+      acceptable_range = [1.16813, 1.16813] (span of injected values measured; the best comparator.margin was at 1.)
+      ROUND 1 UNRESOLVED_CONFLICT  low=1.085901 high=1.086154  gap=0.08198000000000016  constrainable=False
+  --- vref: ldo+refgen -> cdac+comparator
+      sim_012 baseline vref=0.2646735
+      sim_013 wp_ref_mirr -> 9.53439  vref=0.3157257   why: Wider mirror transistor raises the bias current, pulling the
+      sim_014 wn_ref_in -> 3.5296  vref=0.2561194   why: Larger input transistor improves drive strength, which tends
+      sim_015 c_ref -> 1.17971e-14  vref=0.40795   why: Reducing the reference capacitance lessens charge sharing, a
+      observed_capability = [0.256119, 0.40795] from ['sim_012', 'sim_013', 'sim_014', 'sim_015']
+      ROUND 1 PENDING_CAPABILITY  low=0.2561194 high=0.40795  gap=None  constrainable=False
+  --- vref: ldo+refgen -> cdac+comparator
+      sim_016 baseline vref=0.2646735
+      sim_017 wp_ref_mirr -> 9.53439  vref=0.3157257   why: Increasing the mirror width raises the reference current, wh
+      sim_018 c_ref -> 1.17971e-14  vref=0.40795   why: Reducing the reference capacitance lowers charge storage, al
+      sim_019 l_ref_n -> 0.713099  vref=0.257471   why: Lengthening the NMOS reduces its pull‑down strength, shiftin
+      observed_capability = [0.257471, 0.40795] from ['sim_016', 'sim_017', 'sim_018', 'sim_019']
+      sim_020 vref=0.357405 (low)  comparator.margin=0.00018009  recomputed=False
+      sim_021 vref=0.397117 (current)  comparator.margin=0.00064212  recomputed=False
+      sim_022 vref=0.436828 (high)  comparator.margin=0.00186211  recomputed=False
+      acceptable_range = [0.436828, 0.436828] (span of injected values measured; the best comparator.margin was at 0.)
+      ROUND 1 UNRESOLVED_CONFLICT  low=0.257471 high=0.40795  gap=0.028878260000000044  constrainable=False
+  --- bgr_ref: bandgap -> ldo+refgen
+      NO_EVIDENCE -- no assembled observable to ground either side
+  5 interface state(s), AGREED=0 (only AGREED constrains a Local BO)
+
+=== STAGE 4c  Coordinator decides Local BO RUN/SKIP per coalition
+  LLM gpt-oss:120b 7.0s  parsed=True
+    ldo+refgen             RUN  [coordinator]  The coalition directly targets the failing load regulation spec and is a newly formed grouping, providing a co
+        cited: ['ldo.load_reg', 'load_reg_mV_max']
+    cdac+comparator        RUN  [coordinator]  A prior run showed a cross‑spec trade‑off, which is strong evidence that further local BOs may help compensate
+        cited: ['CROSS_SPEC_TRADEOFF', 'V_standalone', 'round 3']
+    bandgap                SKIP [coordinator]  Without positive, trade‑off, mismatch‑repair, or new‑context evidence, and no link to the failing load‑reg spe
+        cited: ['POSITIVE', 'UNRESOLVED', 'V_standalone', 'bandgap.line_reg', 'boundary', 'round 2']
+  RUN ['ldo+refgen', 'cdac+comparator']   SKIP ['bandgap']   planned 10.784 AES, skipped 3.698 AES
+
+=== STAGE 5  Local BO for EVERY coalition  (SKIP: ['bandgap'])
+    ldo+refgen           dim=18  J_local 0.288703 -> 0.236413  changed=18  init 6p/2g  OPTIMIZED improved=True  AES 3.299 of 3.299 planned local
+        term {"metric": "load_reg_mV_max", "value": 4.62, "term": 0.2887029288702929, "use": "constraint", "recomputed": false}
+    cdac+comparator      dim=23  J_local 0.999358 -> 0.999193  changed=9  init 6p/2g  OPTIMIZED improved=True  AES 1.787 of 1.787 planned local
+        term {"metric": "comparator.margin", "value": 0.00064212, "term": 0.9993582920535067, "use": "performance_objective", "recomputed": false}
+    bandgap              SKIP -- 0 simulations (3.6982 AES not spent): Without positive, trade‑off, mismatch‑repair, or new‑context evidence, and no link to the 
+  local search dimensions sum = 41 / 54  (1 coalition(s) SKIPped, so the searched dimensions are deliberately below the partition total)
+
+=== STAGE 6  standalone patch evaluation, ONE fixed x_t
+        CROSS_SPEC_TRADEOFF: responsibility specs ['load_reg_mV_max'] improved, compensation needed for ['dnl_residue_max', 'pavg_max', 'vref_dev_max', 'vreg_sar_dev_mV_max']
+    V_standalone(ldo+refgen          ) = -4.01003   6/11 mean=0.03697439 cache_hit=False  eval 390  patch ecb99934a221 vs x_t ebd698f90910 (18 params differ)  AES 1.000
+    V_standalone(cdac+comparator     ) = -2.001565   8/11 mean=0.02795036 cache_hit=False  eval 391  patch 41d89ff0f320 vs x_t ebd698f90910 (9 params differ)  AES 1.000
+
+=== STAGE 6b conditional composition (descending V_standalone)
+    provisional (V_standalone > 0): (none)
+    accepted patch set: (none)
+    x_agent_t (0 accepted patch(es)) 10/11 mean=0.02629979  V=+0  improved=False
+    LOO ldo          reverted 13 params to x_t -> contribution -2.003929
+    LOO refgen       reverted 5 params to x_t -> contribution -2.005021
+    LOO cdac         reverted 2 params to x_t -> contribution -2.001565
+    LOO comparator   reverted 7 params to x_t -> contribution -1.00004
+    ldo+refgen             diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+    cdac+comparator        diagnostic_case=UNRESOLVED  (no VERIFIED local-system correspondence exists for an active metric that improved; mismatch and trade-off are )
+  experience ledger: {'local_samples': 216, 'intervention_history': 16, 'interface_history': 33, 'coordinator_history': 5, 'interactions': 2, 'sign_flips': 2}
+
+  SKIP accounting: planned 10.784 AES, actual local+patch 7.085 AES, skipped 3.698 AES -> 3.698 AES returned to the Full BO segment
+
+=== STAGE 7  persistent 54-D Full BO segment
+    segment budget 70 + 3.698 returned = 36.249 AES (same optimizer, same dataset, no reset)
+    [fullBO] eval=398 AES=460.8 n_met=10/11 mean=0.025617 worst=0.281791 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=400 AES=462.8 n_met=9/11 mean=0.025600 worst=0.278846 cons=0 feas=None incumbent=10/11
+    [fullBO] eval=403 AES=465.8 n_met=10/11 mean=0.025377 worst=0.279152 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=409 AES=471.8 n_met=10/11 mean=0.025359 worst=0.278948 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=418 AES=480.8 n_met=10/11 mean=0.025005 worst=0.275053 cons=0 feas=None incumbent=10/11 *IMPROVED*
+    [fullBO] eval=425 AES=487.8 n_met=9/11 mean=0.025170 worst=0.275877 cons=0 feas=None incumbent=10/11
+    [fullBO] segment 'coop_r6': +36 evals (GP train 396, gp iters 36), incumbent 10 -> 10
+    +36 evaluations, 36 BO iterations over all 54 parameters (GP train 396, tr_continued=True)
+    incumbent now eval 418 (full_bo)  10/11  mean=0.02500485
+    Full BO resets=0  one_dataset=True  observations=432
+
+=== STAGE 8  Coordinator revises the partition
+  LLM decision: action=regroup  proposed=['ldo', 'refgen', 'cdac', 'comparator', 'bandgap']
+    reason: Split the previously antagonistic coalitions to isolate each block's individual impact and enable clearer diagnostics.
+    next partition ['ldo', 'refgen', 'cdac', 'comparator', 'bandgap']  valid=True  total_dim=54

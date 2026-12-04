@@ -1,0 +1,61 @@
+SAR-ADC preamp + dynamic-latch comparator cascade for PPAAS sizing
+==================================================================
+
+This subdirectory contains derivative work based on the iic-jku
+SKY130_SAR-ADC1 design by Manuel Moser (2023, JKU Linz, Austria).
+
+Source repository
+-----------------
+  https://github.com/iic-jku/SKY130_SAR-ADC1
+  Author:  Manuel Moser (Johannes Kepler University Linz, IIC)
+  Paper:   M. Moser, "Design of a 1.2MS/s Charge-Redistribution
+           Non-Binary SAR-ADC utilizing the SKY130 Open-Source Technology,"
+           Master's Thesis, JKU Linz, 2023.
+
+License
+-------
+The original code is licensed under the Apache License, Version 2.0.
+A verbatim copy of the license is in this directory as LICENSE.
+
+Files in this directory
+-----------------------
+  LICENSE                              Verbatim Apache 2.0 license text.
+  adc_comp_circuit.original.spice      Verbatim copy of preamp subcircuit
+                                       (xschem/adc_comp_circuit.spice).
+  adc_nor_latch.original.spice         Verbatim copy of latch subcircuit
+                                       (xschem/adc_nor_latch.spice).
+  adc_nor.original.spice               Verbatim copy of the NOR gate used
+                                       inside the latch (xschem/adc_nor.spice).
+  preamp_comp_cascade_tt.cir           Derived testbench. Wraps a parameterized
+                                       version of the preamp + latch (with .param
+                                       declarations replacing fixed device widths)
+                                       and a transient simulation that measures
+                                       cascade decision delay, preamp regen
+                                       delay, decision margin, and average
+                                       supply power. TT corner only at 27 C.
+
+Modifications relative to upstream
+----------------------------------
+  * Removed adc_comp_buffer instantiations and the adc_noise_decoup_cell2
+    decoupling caps from the preamp. Both are layout-driven helpers that are
+    not relevant for transistor-level sizing of the sense amplifier.
+  * Kept XM10..XM13 (cross-coupled NMOS bias-init stack inside the preamp)
+    fixed at their upstream W=2 / L=0.15 size; not exposed as PPAAS sizing
+    knobs because they are bias-rail initialization helpers rather than
+    signal-path devices.
+  * Used SKY130 nf=1 with explicit m= multiplicity in place of the upstream
+    nf=4 / nf=8 fingering. Several SKY130 PFET 01v8 model bins (notably
+    model.44 at W=2 µm, L=0.15 µm) fail BSIM4 parameter checks under
+    ngspice >= 39 (negative Pclm, etc.); single-finger devices avoid the
+    affected bins. Effective device area is preserved.
+  * Forced .option scale=1u on the netlist so PPAAS YAML param values can be
+    expressed in micrometers (matching the upstream xschem convention) while
+    the BSIM4 model still sees device dimensions in meters.
+  * Tied common per-block widths to single .param symbols (e.g. wp_pre_pre is
+    used for both XM1 and XM2 PFET precharge devices), so PPAAS sees ~9 sizing
+    knobs instead of ~22 individual transistors.
+  * Wrapped the latch into the same .cir file and tied its NOR-gate transistor
+    widths to two parameters (wn_latch, wp_latch).
+
+Per the Apache 2.0 terms (Section 4), this NOTICE file documents the
+attribution and the modifications.

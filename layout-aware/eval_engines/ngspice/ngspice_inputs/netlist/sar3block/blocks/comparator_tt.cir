@@ -1,0 +1,191 @@
+* BLOCK-ALONE SAR COMPARATOR (preamp + dynamic latch) testbench.
+* AnaAgents stage-1 sub-block extraction, mirrors bgr_ldo/blocks/ldo_tt.cir.
+* The preamp, nor2, nor_latch, adc_comp_buffer subckts are VERBATIM from
+* ../sar3block_cascade_tt.cir (same 5 DOFs: wp_pre_pre, wn_pre_diff,
+* wn_pre_tail, wp_pre_load, wn_latch).  Two neighbour interfaces are idealized:
+*   - UPSTREAM CDAC: the residue on the comparator inp is replaced by an IDEAL
+*     PWL source that steps to (vref + resolved_diff) at the bit-trial time,
+*     reproducing the resolved differential the CDAC delivers (composed
+*     block-alone CDAC residue step ~0.67 V above the vref threshold).
+*   - UPSTREAM refgen: inn (the threshold) is an IDEAL DC source at 0.71 V.
+* The comparator clock schedule (clk at 5 ns) is identical to the composed deck.
+*
+* Measured comparator-OWNED sub-specs (meas.csv columns 1,3,5):
+*   col 1: t_decision  clk rise -> preamp |bp-bn| crosses 0.9 V           [s]
+*   col 3: vmargin     |bp-bn| at 0.5 ns after the clk edge               [V]
+*   col 5: pavg        avg supply power of the comparator alone           [W]
+* t_decision is the SAR system spec `t_decision_max`; vmargin is
+* `vmargin_diff_min`; both are comparator-owned.  pavg is the comparator's
+* contribution to system pavg_max.
+*
+* All W/L in micrometers (.option scale=1u).  Caps in farads.
+
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/corners/tt.spice"
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice"
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1u
+
+* ------- sizable comparator parameters (17 = 5 + 12 NEW chain DOFs) ----
+.param wp_pre_pre=2.0
+.param wn_pre_diff=8.0
+.param wn_pre_tail=4.0
+.param wp_pre_load=4.0
+.param wn_latch=0.42
+.param l_pre_pre=0.15
+.param l_pre_diff=0.15
+.param l_pre_tail=0.15
+.param l_pre_load=0.15
+.param wn_pre_nlatch=2.0
+.param l_latch=0.15
+.param wp_buf1=1.0
+.param wn_buf1=0.5
+.param wp_buf2=2.0
+.param wn_buf2=1.0
+
+* ---------------- fixed supply / stimulus parameters -----------------
+.param vddh=1.8
+.param wp_pre_xc=4.0
+.param wp_latch=0.8
+* Idealized upstream refgen threshold and CDAC residue step.
+.param vref_ideal=0.71
+.param vresidue=1.28     ; resolved comparator inp level at the bit-trial (CDAC
+                         ; block-alone top-plate post value ~1.28 V; well above
+                         ; the 0.71 V threshold so the comparator resolves)
+
+* ---------------- comparator subckts (VERBATIM from composed deck) ----
+.subckt preamp VDD VSS clk nclk inp inn bp bn op on
+XM1 on  clk VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_pre W=wp_pre_pre nf=1 m=4
+XM2 op  clk VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_pre W=wp_pre_pre nf=1 m=4
+XM3 on  inp net1 VSS sky130_fd_pr__nfet_01v8_lvt L=l_pre_diff W=wn_pre_diff nf=1 m=4
+XM4 op  inn net1 VSS sky130_fd_pr__nfet_01v8_lvt L=l_pre_diff W=wn_pre_diff nf=1 m=4
+XM5 net1 clk VSS VSS sky130_fd_pr__nfet_01v8 L=l_pre_tail W=wn_pre_tail nf=1 m=8
+XM6 net3 bp  VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_load W=wp_pre_load nf=1 m=2
+XM7 net2 bn  VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_load W=wp_pre_load nf=1 m=2
+XM8 bn op net3 VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_pre_xc   nf=1 m=2
+XM9 bp on net2 VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_pre_xc   nf=1 m=2
+XM10 bn bp  VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+XM11 bn nclk VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+XM12 bp nclk VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+XM13 bp bn  VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+.ends preamp
+
+.subckt nor2 a b q VDD VSS
+XMP1 mid b VDD VDD sky130_fd_pr__pfet_01v8 L=l_latch W=wp_latch nf=1 m=1
+XMP2 q   a mid VDD sky130_fd_pr__pfet_01v8 L=l_latch W=wp_latch nf=1 m=1
+XMN1 q a VSS VSS sky130_fd_pr__nfet_01v8 L=l_latch W=wn_latch nf=1 m=1
+XMN2 q b VSS VSS sky130_fd_pr__nfet_01v8 L=l_latch W=wn_latch nf=1 m=1
+.ends nor2
+
+.subckt nor_latch VDD VSS s r q qn
+xn1 s qn q  VDD VSS nor2
+xn2 r q  qn VDD VSS nor2
+.ends nor_latch
+
+.subckt adc_comp_buffer VDD in out VSS
+XM1 net1 in  VDD VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_buf1 nf=1 m=1
+XM2 out  net1 VDD VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_buf2 nf=2 m=1
+XM5 net1 in  VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_buf1 nf=1 m=1
+XM6 out  net1 VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_buf2 nf=2 m=1
+.ends adc_comp_buffer
+
+* ============================== TESTBENCH ===============================
+VDD VDD 0 dc {vddh}
+VSS VSS 0 dc 0
+
+* --- comparator clock (clk rises at 5 ns, same as composed deck) ---
+.param tclk=5n
+Vclk  clk  0 PWL(0 0 'tclk' 0 'tclk+20p' {vddh})
+Vnclk nclk 0 PWL(0 {vddh} 'tclk' {vddh} 'tclk+20p' 0)
+
+* IDEALIZED upstream refgen threshold (inn) and CDAC residue (inp).
+* inp holds vref during sample, steps up to vresidue at the bit-trial (3 ns),
+* mimicking the CDAC top-plate resolved level the comparator resolves at clk.
+Vinn inn 0 dc {vref_ideal}
+* AC 1 added for the AnaAgents reverse-loading measurement below: the same source
+* drives PWL in tran and a 1 V small signal in ac, so the input-capacitance
+* probe costs no extra stimulus and does not disturb the transient.
+Vinp inp 0 PWL(0 {vref_ideal} 3n {vref_ideal} 3.02n {vresidue}) AC 1
+
+* --- comparator: preamp + buffers + NOR latch (VERBATIM) ---
+Xpre VDD VSS clk nclk inp inn bp bn op on preamp
+Cop op 0 5f
+Con on 0 5f
+Xbufp VDD bp outp VSS adc_comp_buffer
+Xbufn VDD bn outn VSS adc_comp_buffer
+Xlat VDD VSS outp outn q qn nor_latch
+Cq  q  0 5f
+Cqn qn 0 5f
+
+* Aux node for .meas
+Bdiff vdiff_pre 0 V=v(bp)-v(bn)
+
+* ---------------- simulation control -------------------------------------
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+.options reltol=1e-3 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl4=500
+
+* --- AnaAgents REVERSE-LOADING probe (runs BEFORE tran so the tran plot stays the
+* current one for every .meas below): the comparator's own input capacitance at
+* inp, i.e. the load the CDAC top plate actually sees. The assembled circuit
+* wires the real preamp gate onto cdac_top, so this is DESIGN-DEPENDENT (it
+* scales with the input-pair sizing) and must be reported to the CDAC instead of
+* being frozen at a nominal constant. Cin = |I(Vinp)| / (2*pi*f), 1 V ac drive.
+* NOTE the value is stashed in a SHELL variable: a user `let` vector does NOT
+* survive the plot switch that the following `tran` performs (ac1.cin_val is
+* unreachable), whereas $cin_s expands to a literal in any later plot.
+ac dec 1 1meg 1meg
+let cin_val = abs(vinp#branch) / (2*3.141592653589793*1e6)
+set cin_s = $&cin_val
+
+tran 5p 30n uic
+
+* --- comparator decision time (clk rise -> |bp-bn| crosses 0.9 V) ---
+meas tran t_clk_edge when v(clk)=0.9 rise=1
+* Search from just after the clk transition completes (clk edge at 5 ns + 20 ps
+* transition).  The idealized-residue block-alone comparator resolves a few ps
+* earlier than the composed deck, so the window starts at the edge (5.021 ns),
+* not at the composed deck's later 5.05 ns hardcode.
+meas tran t_dec_pos when v(vdiff_pre)= 0.9 rise=1 from=5.021n to=30n
+meas tran t_dec_neg when v(vdiff_pre)=-0.9 fall=1 from=5.021n to=30n
+
+* --- comparator margin |bp-bn| ~0.5 ns post clk edge ---
+meas tran vmargin_p find v(bp) AT=5.5n
+meas tran vmargin_n find v(bn) AT=5.5n
+
+* --- comparator supply power over the window ---
+meas tran iavg avg i(vdd) from=0 to=29n
+
+* ---------------- spec packing with penalty defaults ----------------------
+let t_decision_pen = 30n
+let vmargin_pen    = 0.0
+let pavg_pen       = abs(iavg) * 1.8
+
+if length(t_dec_pos) gt 0
+  let t_decision_pen = t_dec_pos - t_clk_edge
+end
+if length(t_dec_neg) gt 0
+  let cand_q = t_dec_neg - t_clk_edge
+  if cand_q lt t_decision_pen
+    let t_decision_pen = cand_q
+  end
+end
+
+let vmargin_pen = abs(vmargin_p - vmargin_n)
+
+let _v_dec = vector(1)
+let _v_mar = vector(1)
+let _v_pwr = vector(1)
+let _v_cin = vector(1)
+let _v_dec[0] = t_decision_pen
+let _v_mar[0] = vmargin_pen
+let _v_pwr[0] = pavg_pen
+let _v_cin[0] = $cin_s
+wrdata meas.csv _v_dec _v_mar _v_pwr _v_cin
+
+.endc
+.end

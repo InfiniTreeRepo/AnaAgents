@@ -1,0 +1,339 @@
+* N=5 sensor-readout analog-front-end (AFE) SIGNAL chain (feed-forward):
+*   LNA -> PGA1 -> PGA2 -> FILTER -> COMPARATOR/slicer.  Sky130, TT, 27 C,
+*   1.8 V rail.  See ./NOTICE for construction notes.
+*
+* WHAT THIS BENCHMARK IS (and why it is decomposable)
+*   A small AC signal at the chain input is amplified by three capacitively-
+*   coupled self-biased inverter gain stages (LNA, PGA1, PGA2), band-limited by
+*   a 1st-order active-RC low-pass (FILTER), and sliced by a clocked StrongARM
+*   comparator.  The coupling between stages is FEED-FORWARD only, through the
+*   inter-stage coupling capacitor + the next stage's input load: each stage
+*   self-biases its OWN operating point (feedback resistor Rf from output to
+*   input holds vin = vout = the inverter trip point), and the DC level of the
+*   previous stage is blocked by the coupling cap.  Therefore each stage's
+*   small-signal voltage GAIN is a LOCAL, block-measurable quantity (the DC gain
+*   gm*ro of a self-biased inverter is independent of the capacitive load), and
+*   the chain-level effects (total bandwidth, end-to-end settling) come from the
+*   interaction of the per-stage poles + inter-stage loading -- the part a
+*   stage-2 optimizer must tune.  This is the standard capacitively-coupled
+*   inverter-based amplifier front end used in sensor / bio readout ICs.
+*
+* SPEC PROVENANCE: block-attributable specs are per-stage gain (folded into the
+* total-gain budget), the filter's stopband attenuation, the LNA's input-
+* referred noise, the PGA2 large-signal output swing, and the comparator's
+* decision time + margin.  The ONE genuinely composed (loop) spec is the
+* end-to-end settling time, which no single stage owns.
+*
+* meas.csv schema (wrdata; 9 (idx,val) pairs, idx columns ignored):
+*   col  1: gain_total   (dB)  |v(out)/v(sig)| at the midband probe frequency
+*   col  3: bw_total     (Hz)  chain -3 dB bandwidth (upper corner of v(out))
+*   col  5: atten_filt   (dB)  midband gain - gain at the stopband probe freq
+*   col  7: noise_lna    (V)   chain input-referred integrated noise (Friis:
+*                              first-stage dominated) over the passband
+*   col  9: swing_pga2   (V)   PGA2 output peak-to-peak swing under the large
+*                              input step (large-signal / clipping proxy)
+*   col 11: settle       (s)   input step -> v(out) settles within 2% of final
+*   col 13: t_decision   (s)   clk edge -> |bp-bn| >= 0.2 V (comparator decision)
+*   col 15: vmargin      (V)   peak |bp-bn| the regeneration develops post-clk
+*   col 17: pavg         (W)   avg |i(VDD)|*1.8 over the QUIESCENT pre-step window
+* CircuitClass `afe_chain` branch parses cols 1..17 (odd) with penalty defaults;
+* it converts gain/atten dB pass-through, bw/settle/t_decision as seconds/Hz,
+* noise V, swing V, pavg W.
+*
+* All W/L are bare micrometers (sky130 lib applies scale=1u).  Caps in farads,
+* resistors in ohms.  NOTE on param naming: ngspice reserves ln() (natural log)
+* and single letters l/w, so the NMOS length knob per stage is named ln_<stage>
+* (a distinct multi-char token), never bare 'ln'.
+
+.lib "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice" tt
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+
+* ================= sizable PPAAS parameters (42 total) ===================
+* ---- BLOCK 1: LNA (low-noise input inverter amp, 8) ----
+.param wp_lna=8      ; LNA PMOS width
+.param lp_lna=0.15   ; LNA PMOS length
+.param wn_lna=4      ; LNA NMOS width
+.param ln_lna=0.15   ; LNA NMOS length
+.param mp_lna=2      ; LNA PMOS multiplicity
+.param mn_lna=2      ; LNA NMOS multiplicity
+.param rf_lna=100e6  ; LNA self-bias feedback resistor
+.param cc_lna=20p    ; LNA input coupling cap (chain input)
+* ---- BLOCK 2: PGA1 (first programmable-gain inverter amp, 8) ----
+.param wp_pga1=6
+.param lp_pga1=0.15
+.param wn_pga1=3
+.param ln_pga1=0.15
+.param mp_pga1=1
+.param mn_pga1=1
+.param rf_pga1=100e6
+.param cc_pga1=20p   ; couples LNA out -> PGA1 in
+* ---- BLOCK 3: PGA2 (second programmable-gain inverter amp, 8) ----
+.param wp_pga2=6
+.param lp_pga2=0.15
+.param wn_pga2=3
+.param ln_pga2=0.15
+.param mp_pga2=1
+.param mn_pga2=1
+.param rf_pga2=100e6
+.param cc_pga2=20p   ; couples PGA1 out -> PGA2 in
+* ---- BLOCK 4: FILTER (inverter gain + active-RC low-pass, 10) ----
+.param wp_filt=6
+.param lp_filt=0.15
+.param wn_filt=3
+.param ln_filt=0.15
+.param mp_filt=1
+.param mn_filt=1
+.param rf_filt=100e6
+.param cc_filt=20p   ; couples PGA2 out -> FILTER in
+.param rlpf=100k   ; low-pass series resistor (sets band edge with clpf)
+.param clpf=20p    ; low-pass shunt cap
+* ---- BLOCK 5: COMPARATOR (StrongARM slicer + input coupling, 8) ----
+.param wp_load_c=4   ; precharge / regen PMOS width
+.param wn_diff_c=8   ; input diff-pair width
+.param wn_tail_c=4   ; tail switch width
+.param l_diff_c=0.15 ; input-pair length
+.param l_load_c=0.15 ; PMOS length
+.param m_diff_c=4    ; input-pair multiplicity
+.param rf_comp=100e6 ; comparator input self-bias resistor (to vcm)
+.param cc_comp=2p    ; comparator input coupling cap (top of the cap divider)
+
+* ================= fixed supply / stimulus parameters ===================
+.param vddh=1.8
+.param vcm=0.9        ; comparator threshold / input common-mode
+.param cd_comp=68p    ; fixed comparator input divider cap (bounds the slicer
+                      ; overdrive to ~cc_comp/(cc_comp+cd_comp) of the rail so
+                      ; the StrongARM input stays in range and t_decision is
+                      ; gain-independent once the chain saturates; ~26 mV
+                      ; overdrive keeps t_decision in a sizing-responsive range)
+.param vstep=20m      ; large-signal input step (drives the slicer to saturate)
+.param fmid=1e4       ; midband probe frequency (flat passband; used as a literal
+                      ; 1e4 in the .control block below, kept here for reference)
+.param fstop=1e6      ; stopband probe frequency (literal 1e6 in .control)
+.param tstep=1u       ; input step time (transient)
+.param tclk=12u       ; comparator clock edge time (after chain settles)
+
+* ---------------- self-biased inverter amp subckt ----------------------
+* Ports: vdd vss vin vout.  Self-bias (Rf) + coupling (Cc) are placed in the
+* testbench so they are per-stage sizable params.
+.subckt invamp vdd vss vin vout pwp=2 plp=0.15 pwn=1 pln=0.15 pmp=1 pmn=1
+XMP vout vin vdd vdd sky130_fd_pr__pfet_01v8 l=plp w=pwp m=pmp
+XMN vout vin vss vss sky130_fd_pr__nfet_01v8 l=pln w=pwn m=pmn
+.ends invamp
+
+* ---------------- StrongARM comparator subckt --------------------------
+* Ports: vdd vss clk inp inn bp bn.  Topology from the verified ctdsm quant.
+.subckt qcomp vdd vss clk inp inn bp bn
+XM1 bn  clk vdd vdd sky130_fd_pr__pfet_01v8 l=l_load_c w=wp_load_c m=2
+XM2 bp  clk vdd vdd sky130_fd_pr__pfet_01v8 l=l_load_c w=wp_load_c m=2
+XM3 bn  inp net1 vss sky130_fd_pr__nfet_01v8_lvt l=l_diff_c w=wn_diff_c m=m_diff_c
+XM4 bp  inn net1 vss sky130_fd_pr__nfet_01v8_lvt l=l_diff_c w=wn_diff_c m=m_diff_c
+XM5 net1 clk vss vss sky130_fd_pr__nfet_01v8 l=l_diff_c w=wn_tail_c m=4
+XM6 bn  bp  vdd vdd sky130_fd_pr__pfet_01v8 l=l_load_c w=wp_load_c m=1
+XM7 bp  bn  vdd vdd sky130_fd_pr__pfet_01v8 l=l_load_c w=wp_load_c m=1
+.ends qcomp
+
+* ============================== TESTBENCH ============================
+VDD vdd 0 dc {vddh}
+Vcm vcm 0 dc {vcm}
+
+* Chain input: AC probe (ac=1) for the small-signal analyses AND a large
+* transient step for the slicer/settling path (both on one source).
+Vsig sig 0 dc 0 ac 1 PWL(0 0 'tstep' 0 'tstep+1n' {vstep})
+
+* --- BLOCK 1: LNA ---
+Cc1 sig a1 {cc_lna}
+Rf1 o1 a1 {rf_lna}
+X1  vdd 0 a1 o1 invamp pwp=wp_lna plp=lp_lna pwn=wn_lna pln=ln_lna pmp=mp_lna pmn=mn_lna
+
+* --- BLOCK 2: PGA1 ---
+Cc2 o1 a2 {cc_pga1}
+Rf2 o2 a2 {rf_pga1}
+X2  vdd 0 a2 o2 invamp pwp=wp_pga1 plp=lp_pga1 pwn=wn_pga1 pln=ln_pga1 pmp=mp_pga1 pmn=mn_pga1
+
+* --- BLOCK 3: PGA2 ---
+Cc3 o2 a3 {cc_pga2}
+Rf3 o3 a3 {rf_pga2}
+X3  vdd 0 a3 o3 invamp pwp=wp_pga2 plp=lp_pga2 pwn=wn_pga2 pln=ln_pga2 pmp=mp_pga2 pmn=mn_pga2
+
+* --- BLOCK 4: FILTER (gain stage + RC low-pass) ---
+Cc4 o3 a4 {cc_filt}
+Rf4 o4 a4 {rf_filt}
+X4  vdd 0 a4 o4 invamp pwp=wp_filt plp=lp_filt pwn=wn_filt pln=ln_filt pmp=mp_filt pmn=mn_filt
+Rlp o4 out {rlpf}
+Clp out 0 {clpf}
+
+* --- BLOCK 5: COMPARATOR/slicer (capacitive-divider input keeps the slicer
+*     overdrive bounded near vcm even when the chain output saturates) ---
+Cc5 out cin {cc_comp}
+Cd5 cin vcm {cd_comp}
+Rf5 cin vcm {rf_comp}
+Vclk clk 0 PWL(0 0 'tclk' 0 'tclk+100p' {vddh})
+Xq  vdd 0 clk cin vcm bp bn qcomp
+Cbp bp 0 5f
+Cbn bn 0 5f
+Bdiff vdiff 0 V=v(bp)-v(bn)
+
+* ============================== analyses =============================
+* Times/frequencies are numeric literals here (ngspice .control does not
+* substitute .param): input step at 1 us, clk edge at 12 us, midband probe
+* 2 kHz, stopband probe 200 kHz -- these MUST match the .param values above.
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+.options reltol=1e-4 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl4=500
+
+* ---- op + small-signal gain / bandwidth / attenuation (plot ac1) ----
+op
+ac dec 30 10 1e8
+let gmid_lin = 0
+let gmid_db  = -120
+meas ac gmid_lin find vm(out) at=1e4
+meas ac gmid_db  find vdb(out) at=1e4
+let thr3 = gmid_lin * 0.70794578
+let bw_pen = 1.0
+meas ac bw_raw when vm(out)=thr3 fall=1
+if length(bw_raw) gt 0
+  let bw_pen = bw_raw
+end
+meas ac gstop_db find vdb(out) at=1e6
+let atten_pen = gmid_db - gstop_db
+
+* ---- large-signal transient: PGA2 swing, settling, slicer, power (tran1) --
+* NO uic: start from the op solution so every stage is already self-biased
+* (the Rf*Cc self-bias time constant ~2 ms >> the 15 us window, so a uic
+* start would leave the chain unbiased for the whole transient).
+tran 200p 15u
+meas tran o3_max max v(o3) from=1u to=12u
+meas tran o3_min min v(o3) from=1u to=12u
+let swing_pen = o3_max - o3_min
+
+meas tran out_base  avg v(out) from=0.5u to=0.95u
+meas tran out_final avg v(out) from=11.5u to=11.95u
+let out_span  = out_final - out_base
+let settle_lo = out_final - 0.02*abs(out_span)
+let settle_pen = 11u
+* net non-inverting chain (4 inverter stages) -> +step gives a rising output;
+* settling = first time v(out) reaches within 2 % of its final value.
+meas tran settle_raw when v(out)=settle_lo rise=1 from=1u to=12u
+if length(settle_raw) gt 0
+  let settle_pen = settle_raw - 1u
+end
+
+* The StrongARM is a DYNAMIC latch: it regenerates in the first ~ns after the
+* clk rises, then (clk held high) the outputs relax.  So measure the decision
+* delay and the margin in a TIGHT window right after the clk edge, mirroring
+* the ctdsm quant (which samples 0.5 ns post-clk).
+let absvd = abs(v(vdiff))
+let t_decision_pen = 30n
+meas tran t_clk_edge when v(clk)=0.9 rise=1 from=11.9u to=12.1u
+meas tran t_dec_pos when v(vdiff)= 0.2 rise=1 from=12u to=12.03u
+meas tran t_dec_neg when v(vdiff)=-0.2 fall=1 from=12u to=12.03u
+if length(t_dec_pos) gt 0
+  let t_decision_pen = t_dec_pos - t_clk_edge
+end
+if length(t_dec_neg) gt 0
+  let cand = t_dec_neg - t_clk_edge
+  if cand lt t_decision_pen
+    let t_decision_pen = cand
+  end
+end
+
+* margin = peak differential the regeneration develops just after the edge.
+let vmargin_pen = 0.0
+meas tran vmargin_pen max absvd from=12u to=12.03u
+
+* Quiescent chain power: average the supply current in the pre-step window
+* (the stages are class-A self-biased; once the large step saturates a stage
+* its crowbar current collapses, so a whole-window average would understate
+* the real static power AND not match the block-alone quiescent measurement).
+meas tran iavg avg i(VDD) from=0.2u to=0.9u
+let pavg_pen = abs(iavg) * 1.8
+
+
+* ---- AnaAgents INERT interface observability (spec: local<->assembled
+* comparison with the SAME physical definition and the SAME window).
+* pp_<node> = peak-to-peak over 1u..3u (local TBs step at 1u too)
+* cm_<node> = avg over 0.5u..0.95u (pre-step quiescent level)
+* These are appended AFTER the 9 scored pairs; the parser reads
+* cols 1..17 for scoring, so they can never change the score. ----
+meas tran ifpp_o1 PP v(o1) from=1u to=3u
+meas tran ifcm_o1 avg v(o1) from=0.5u to=0.95u
+meas tran ifpp_a2 PP v(a2) from=1u to=3u
+meas tran ifcm_a2 avg v(a2) from=0.5u to=0.95u
+meas tran ifpp_o2 PP v(o2) from=1u to=3u
+meas tran ifcm_o2 avg v(o2) from=0.5u to=0.95u
+meas tran ifpp_a3 PP v(a3) from=1u to=3u
+meas tran ifcm_a3 avg v(a3) from=0.5u to=0.95u
+meas tran ifpp_o3 PP v(o3) from=1u to=3u
+meas tran ifcm_o3 avg v(o3) from=0.5u to=0.95u
+meas tran ifpp_a4 PP v(a4) from=1u to=3u
+meas tran ifcm_a4 avg v(a4) from=0.5u to=0.95u
+meas tran ifpp_out PP v(out) from=1u to=3u
+meas tran ifcm_out avg v(out) from=0.5u to=0.95u
+meas tran ifpp_cin PP v(cin) from=1u to=3u
+meas tran ifcm_cin avg v(cin) from=0.5u to=0.95u
+
+* ---- input-referred noise over the passband (Friis: LNA dominated) -------
+* Runs LAST; inoise_total is the integrated input-referred RMS noise [V].
+noise v(out) Vsig dec 20 100 1e5
+let noise_pen = inoise_total
+
+* ---------------- final packing (current plot = noise; reach back with
+* ac1. / tran1. prefixes; noise_pen + inoise_total are local) -------------
+let _v_gain = vector(1)
+let _v_bw   = vector(1)
+let _v_att  = vector(1)
+let _v_noi  = vector(1)
+let _v_swg  = vector(1)
+let _v_set  = vector(1)
+let _v_dec  = vector(1)
+let _v_mar  = vector(1)
+let _v_pwr  = vector(1)
+let _v_ifpp_o1 = vector(1)
+let _v_ifcm_o1 = vector(1)
+let _v_ifpp_a2 = vector(1)
+let _v_ifcm_a2 = vector(1)
+let _v_ifpp_o2 = vector(1)
+let _v_ifcm_o2 = vector(1)
+let _v_ifpp_a3 = vector(1)
+let _v_ifcm_a3 = vector(1)
+let _v_ifpp_o3 = vector(1)
+let _v_ifcm_o3 = vector(1)
+let _v_ifpp_a4 = vector(1)
+let _v_ifcm_a4 = vector(1)
+let _v_ifpp_out = vector(1)
+let _v_ifcm_out = vector(1)
+let _v_ifpp_cin = vector(1)
+let _v_ifcm_cin = vector(1)
+let _v_gain[0] = ac1.gmid_db
+let _v_bw[0]   = ac1.bw_pen
+let _v_att[0]  = ac1.atten_pen
+let _v_noi[0]  = noise_pen
+let _v_swg[0]  = tran1.swing_pen
+let _v_set[0]  = tran1.settle_pen
+let _v_dec[0]  = tran1.t_decision_pen
+let _v_mar[0]  = tran1.vmargin_pen
+let _v_pwr[0]  = tran1.pavg_pen
+let _v_ifpp_o1[0] = tran1.ifpp_o1
+let _v_ifcm_o1[0] = tran1.ifcm_o1
+let _v_ifpp_a2[0] = tran1.ifpp_a2
+let _v_ifcm_a2[0] = tran1.ifcm_a2
+let _v_ifpp_o2[0] = tran1.ifpp_o2
+let _v_ifcm_o2[0] = tran1.ifcm_o2
+let _v_ifpp_a3[0] = tran1.ifpp_a3
+let _v_ifcm_a3[0] = tran1.ifcm_a3
+let _v_ifpp_o3[0] = tran1.ifpp_o3
+let _v_ifcm_o3[0] = tran1.ifcm_o3
+let _v_ifpp_a4[0] = tran1.ifpp_a4
+let _v_ifcm_a4[0] = tran1.ifcm_a4
+let _v_ifpp_out[0] = tran1.ifpp_out
+let _v_ifcm_out[0] = tran1.ifcm_out
+let _v_ifpp_cin[0] = tran1.ifpp_cin
+let _v_ifcm_cin[0] = tran1.ifcm_cin
+wrdata meas.csv _v_gain _v_bw _v_att _v_noi _v_swg _v_set _v_dec _v_mar _v_pwr _v_ifpp_o1 _v_ifcm_o1 _v_ifpp_a2 _v_ifcm_a2 _v_ifpp_o2 _v_ifcm_o2 _v_ifpp_a3 _v_ifcm_a3 _v_ifpp_o3 _v_ifcm_o3 _v_ifpp_a4 _v_ifcm_a4 _v_ifpp_out _v_ifcm_out _v_ifpp_cin _v_ifcm_cin
+
+.endc
+.end

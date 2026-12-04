@@ -1,0 +1,181 @@
+# N=6-block COMPOSED reference + multi-channel data-converter subsystem
+# (Sky130, TT, 27 C, 1.8 V): a BETA-MULTIPLIER VOLTAGE REFERENCE feeds a shared
+# cascode-bias network and THREE current-steering DAC channels (A/B/C) through a
+# shared top-rail load, all 44 device parameters sized JOINTLY.  AnaAgents large
+# composed benchmark, on the scale of bgr_ldo_sar (54 params / 5 blocks).
+#
+# BLOCKS (44 sized params):
+#   1. betaref (11): self-biased constant-gm MOS voltage reference -> vref.
+#   2. shared cascode-bias net (5): VDD-referenced stacked-diode branch making
+#      gcasc (~2 Vgs), shared by every channel's cascode device.
+#   3-5. DAC channels A/B/C (9 each): 8-bit binary-weighted cascoded current-
+#      steering array.  Each channel's unit current is set by the SHARED
+#      reference voltage across a per-channel resistor (I_unit ~ (vref-Vgs)/r_ref),
+#      so each channel's full-scale span scales with vref.
+#   6. shared top-rail load (1): the three channel loads pull up to a common node
+#      vtop = VDD - (I_A+I_B+I_C)*r_top, coupling the channels via the shared IR.
+#
+# CROSS-BLOCK COUPLING (why flat search struggles):
+#   - reference LEVEL/accuracy sets EVERY channel's gain/span and, through
+#     headroom, its INL/compliance (verified: sweeping the reference level moved
+#     all three channels' span 909->1478 mV and INL 0.04->1.45 LSB together).
+#   - shared gcasc sets every channel's cascode operating point.
+#   - shared vtop couples channels through the common supply IR drop.
+#   - channel-to-channel SPAN MATCH is a joint spec: the optimizer must
+#     coordinate 3 x (w_cs,l_cs,w_bias,r_ref,r_load) so the channels agree.
+#
+# COST RATIO (the property ours exploits): a single-block sim (reference alone,
+# or one DAC channel alone) is far cheaper than the full composed sim (reference
+# DC line-sweep + AC PSRR + 80 us startup transient + a 256-code op-loop over all
+# three channels together).  Measured: betaref ~0.5 s, one csdac channel ~2.3 s,
+# full composed deck ~11-13 s.
+#
+# EVALUATION.  meas.csv = 256-row parallel code sweep (V(outA/B/C) + i(Vsup) per
+# code); refmeas.csv = betaref scalars (vref, line, PSRR, startup).  The
+# CircuitClass `refdac_big` branch reads both and reports 11 specs.
+#
+# VALIDATED (2026-07-11, direct ngspice + ComposedEvaluator):
+#   nominal (init_params below) is INFEASIBLE (fails line/PSRR/startup/INL/DNL/
+#   power); a hand-tuned FEASIBLE joint design exists and passes all 11 hard
+#   thresholds (see refdac_big lock notes).
+
+dsn_netlist: !!python/tuple ["eval_engines/ngspice/ngspice_inputs/netlist/refdac_big/refdac_big_tt.cir"]
+
+num_process: !!int 1
+simulator: 'ngspice'
+
+# 44 sized params: 11 betaref + 5 bias-net + 3x9 channels + 1 top-rail.
+# Widths/lengths in micrometers (.option scale=1u), resistors in ohms, caps in
+# farads.
+params:
+  # ---- BLOCK 1: betaref (11) ----
+  w_n1:    !!python/tuple [!!float 1.0,    !!float 40.0]
+  w_n2:    !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_n:     !!python/tuple [!!float 0.15,   !!float 8.0]
+  w_p:     !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_p:     !!python/tuple [!!float 0.15,   !!float 8.0]
+  w_p3:    !!python/tuple [!!float 1.0,    !!float 40.0]
+  r_s:     !!python/tuple [!!float 1.0e3,  !!float 50.0e3]
+  w_out:   !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_out:   !!python/tuple [!!float 0.15,   !!float 8.0]
+  c_out:   !!python/tuple [!!float 1.0e-12, !!float 200.0e-12]
+  r_start: !!python/tuple [!!float 1.0e6,  !!float 500.0e6]
+  # ---- BLOCK 2: shared cascode-bias network (5) ----
+  r_casc:  !!python/tuple [!!float 20.0e3, !!float 1.5e6]
+  w_ch:    !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_ch:    !!python/tuple [!!float 0.15,   !!float 4.0]
+  w_cl:    !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_cl:    !!python/tuple [!!float 0.15,   !!float 4.0]
+  # ---- BLOCK 3: DAC channel A (9) ----
+  w_csA:   !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_csA:   !!python/tuple [!!float 0.15,   !!float 4.0]
+  w_casA:  !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_casA:  !!python/tuple [!!float 0.15,   !!float 4.0]
+  w_swA:   !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_swA:   !!python/tuple [!!float 0.15,   !!float 2.0]
+  w_biasA: !!python/tuple [!!float 1.0,    !!float 40.0]
+  r_refA:  !!python/tuple [!!float 20.0e3, !!float 300.0e3]
+  r_loadA: !!python/tuple [!!float 500.0,  !!float 20.0e3]
+  # ---- BLOCK 4: DAC channel B (9) ----
+  w_csB:   !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_csB:   !!python/tuple [!!float 0.15,   !!float 4.0]
+  w_casB:  !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_casB:  !!python/tuple [!!float 0.15,   !!float 4.0]
+  w_swB:   !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_swB:   !!python/tuple [!!float 0.15,   !!float 2.0]
+  w_biasB: !!python/tuple [!!float 1.0,    !!float 40.0]
+  r_refB:  !!python/tuple [!!float 20.0e3, !!float 300.0e3]
+  r_loadB: !!python/tuple [!!float 500.0,  !!float 20.0e3]
+  # ---- BLOCK 5: DAC channel C (9) ----
+  w_csC:   !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_csC:   !!python/tuple [!!float 0.15,   !!float 4.0]
+  w_casC:  !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_casC:  !!python/tuple [!!float 0.15,   !!float 4.0]
+  w_swC:   !!python/tuple [!!float 1.0,    !!float 40.0]
+  l_swC:   !!python/tuple [!!float 0.15,   !!float 2.0]
+  w_biasC: !!python/tuple [!!float 1.0,    !!float 40.0]
+  r_refC:  !!python/tuple [!!float 20.0e3, !!float 300.0e3]
+  r_loadC: !!python/tuple [!!float 500.0,  !!float 20.0e3]
+  # ---- BLOCK 6: shared top-rail load (1) ----
+  r_top:   !!python/tuple [!!float 5.0,    !!float 500.0]
+
+# init_params positional order MUST match params order above.  This nominal uses
+# the betaref long-channel nominal (l_n = l_p = 4 -> line ~63 mV, PSRR ~15 dB,
+# startup ~1.9 us all FAIL) and short-cascode channels (l_cs = 1, l_cas = 0.5 ->
+# INL ~4.3 LSB, DNL ~0.15 FAIL), so the nominal is INFEASIBLE (fails 6/11
+# specs), matching the family convention that the optimizer must reach the
+# target from the nominal.
+init_params: !!python/tuple [
+  # betaref (11)
+  !!float 4.0, !!float 16.0, !!float 4.0, !!float 8.0, !!float 4.0, !!float 8.0,
+  !!float 5.0e3, !!float 8.0, !!float 1.0, !!float 10.0e-12, !!float 10.0e6,
+  # bias net (5)
+  !!float 120.0e3, !!float 4.0, !!float 1.0, !!float 4.0, !!float 1.0,
+  # channel A (9)
+  !!float 5.0, !!float 1.0, !!float 5.0, !!float 0.5, !!float 10.0, !!float 0.15,
+  !!float 5.0, !!float 60.0e3, !!float 2900.0,
+  # channel B (9)
+  !!float 5.0, !!float 1.0, !!float 5.0, !!float 0.5, !!float 10.0, !!float 0.15,
+  !!float 5.0, !!float 60.0e3, !!float 2900.0,
+  # channel C (9)
+  !!float 5.0, !!float 1.0, !!float 5.0, !!float 0.5, !!float 10.0, !!float 0.15,
+  !!float 5.0, !!float 60.0e3, !!float 2900.0,
+  # top rail (1)
+  !!float 30.0
+]
+prec_params: !!python/tuple [
+  # betaref (11)
+  !!int 2, !!int 2, !!int 3, !!int 2, !!int 3, !!int 2,
+  !!int 16, !!int 2, !!int 3, !!int 16, !!int 16,
+  # bias net (5)
+  !!int 16, !!int 2, !!int 3, !!int 2, !!int 3,
+  # channel A (9)
+  !!int 2, !!int 3, !!int 2, !!int 3, !!int 2, !!int 3, !!int 2, !!int 16, !!int 16,
+  # channel B (9)
+  !!int 2, !!int 3, !!int 2, !!int 3, !!int 2, !!int 3, !!int 2, !!int 16, !!int 16,
+  # channel C (9)
+  !!int 2, !!int 3, !!int 2, !!int 3, !!int 2, !!int 3, !!int 2, !!int 16, !!int 16,
+  # top rail (1)
+  !!int 16
+]
+
+# normalize: one scale reference per spec in ALPHABETIC target_specs order:
+#   dnl_lsb_max, inl_lsb_max, line_mV_max, match_mV_max, psrr_dB_min, pwr_uW_max,
+#   span_mV_min, tstart_us_max, vout_fs_V_min, vref_mV_max, vref_mV_min
+normalize: !!python/tuple [!!float 0.05, !!float 0.15, !!float 6.0, !!float 25.0,
+  !!float 34.0, !!float 2300.0, !!float 900.0, !!float 1.5, !!float 0.55,
+  !!float 770.0, !!float 650.0]
+
+# Target spec windows (lo, hi).  Windows collapse (ComposedEvaluator) to ONE hard
+# threshold per spec: *_max -> hard = lo (tightest allowed); *_min -> hard = hi
+# (largest required).  HARD thresholds and the hand-tuned feasible design's
+# measured values (validated 2026-07-11):
+#   INL <= 0.15 LSB   (feasible 0.112)   DNL <= 0.05 LSB  (feasible 0.010)
+#   worst span >= 900 mV (feasible 1049) channel match <= 25 mV (feasible ~0)
+#   worst compliance >= 0.55 V (feas 0.751)  total power <= 2300 uW (feas 2041)
+#   vref in [650, 770] mV (feasible 696)  line <= 6.0 mV (feasible 4.8)
+#   PSRR >= 34 dB (feasible 38)  startup <= 1.5 us (feasible 1.29; window relaxed
+#   from betaref's 1.2 us because the composed reference drives 3x the load).
+target_specs:
+  # worst-channel max |DNL| [LSB].  Lower better (monotonicity).
+  dnl_lsb_max:    !!python/tuple [!!float 0.05,   !!float 0.10]
+  # worst-channel max |INL| [LSB].  Lower better (static accuracy).
+  inl_lsb_max:    !!python/tuple [!!float 0.15,   !!float 0.30]
+  # reference line sensitivity |vref(1.98)-vref(1.62)| [mV].  Lower better.
+  line_mV_max:    !!python/tuple [!!float 6.0,    !!float 12.0]
+  # channel-to-channel full-scale span mismatch [mV].  Lower better (matching).
+  match_mV_max:   !!python/tuple [!!float 25.0,   !!float 60.0]
+  # reference supply->vref rejection at 1 kHz [dB].  Higher better.
+  psrr_dB_min:    !!python/tuple [!!float 30.0,   !!float 34.0]
+  # composed total supply power at full code [uW].  Lower better.
+  pwr_uW_max:     !!python/tuple [!!float 2300.0, !!float 2800.0]
+  # smallest per-channel full-scale span [mV].  Higher better (signal).
+  span_mV_min:    !!python/tuple [!!float 800.0,  !!float 900.0]
+  # reference cold-start settling to 95% of final [us].  Lower better.
+  tstart_us_max:  !!python/tuple [!!float 1.5,    !!float 2.5]
+  # worst per-channel output at full code [V].  Higher better (compliance).
+  vout_fs_V_min:  !!python/tuple [!!float 0.50,   !!float 0.55]
+  # reference voltage ceiling [mV].  (band ceiling)
+  vref_mV_max:    !!python/tuple [!!float 770.0,  !!float 820.0]
+  # reference voltage floor [mV].  (band floor)
+  vref_mV_min:    !!python/tuple [!!float 620.0,  !!float 650.0]

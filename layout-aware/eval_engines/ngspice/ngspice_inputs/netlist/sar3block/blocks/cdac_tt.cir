@@ -1,0 +1,218 @@
+* BLOCK-ALONE SAR CAPACITIVE DAC (cdac) testbench.
+* AnaAgents stage-1 sub-block extraction, mirrors bgr_ldo/blocks/ldo_tt.cir.
+* The CDAC array + transmission-gate switches are VERBATIM from
+* ../sar3block_cascade_tt.cir (same 4 DOFs: c_unit, c_msb, wn_sw, wp_sw).
+* Two neighbour interfaces are idealized:
+*   - UPSTREAM refgen: vref replaced by an IDEAL DC source at the design
+*     nominal 0.71 V, removing any refgen error from the CDAC sub-spec.
+*   - DOWNSTREAM comparator: its input is a high-Z gate, idealized here by the
+*     same 2 fF top-plate parasitic the composed deck already places on
+*     cdac_top plus a small 5 fF comparator-gate cap.
+* The sampled analog input Vin and the sample/bit-trial phase clocks are the
+* same schedule as the composed deck.
+*
+* Measured CDAC-OWNED sub-specs (meas.csv columns 1,3,5):
+*   col 1: dnl_residue  |residue_step - vref/2| (MSB-transition step error) [V]
+*   col 3: t_settle     bit-trial -> top plate within 1% of its post value  [s]
+*   col 5: pavg         avg supply power of the CDAC switches alone         [W]
+* dnl_residue is the SAR system spec `dnl_residue_max`; t_settle is
+* `t_settle_max`; both are CDAC-owned (the CDAC produces the residue step and
+* its RC settling).  pavg is the CDAC switch contribution to system pavg_max.
+*
+* All W/L in micrometers (.option scale=1u).  Caps in farads.
+
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/corners/tt.spice"
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice"
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1u
+
+* ---------------- sizable CDAC parameters (6 = 4 + 2 NEW chain DOFs) ----
+.param c_unit=20f
+.param c_msb=160f
+.param wn_sw=2.0
+.param wp_sw=4.0
+.param l_sw_n=0.15
+.param l_sw_p=0.15
+
+* ---------------- fixed supply / stimulus parameters -----------------
+.param vddh=1.8
+.param vin_dc=0.6
+* Idealized upstream refgen: nominal vref this SAR refgen delivers.
+.param vref_ideal=0.71
+* AnaAgents interface-negotiation: comparator input-cap reverse load (cdac <- comparator).
+* Now that the REAL preamp is instantiated as the load, this lumped cap must
+* default to ~0 or the load would be double-counted. Kept only so the legacy
+* fixed-C path can still be forced by injecting a value.
+.param c_cmp_load=1e-18
+
+* ---------------- CDAC switch cell (VERBATIM from composed deck) ------
+.subckt tgate in out phi nphi VDD VSS
+XSN out phi  in VSS sky130_fd_pr__nfet_01v8 L=l_sw_n W=wn_sw nf=1 m=1
+XSP out nphi in VDD sky130_fd_pr__pfet_01v8 L=l_sw_p W=wp_sw nf=1 m=1
+.ends tgate
+
+* ============================== TESTBENCH ===============================
+VDD VDD 0 dc {vddh}
+VSS VSS 0 dc 0
+
+* UPSTREAM refgen interface (AnaAgents corrected evaluator).
+* The old model was an IDEAL DC source at vref. Measured in the assembled deck,
+* the bit-trial pulls charge OUT of the reference node and vref DROOPS from
+* 0.462 V to 0.33 V (c_msb=40f) / 0.31 V (c_msb=205f) during the trial window,
+* and the MSB bottom plate follows that drooped level. An ideal source cannot
+* droop, so the block-alone residue was systematically too large.
+* Fix: instantiate the REAL refgen (2 devices, VERBATIM from the composed deck)
+* so the CDAC->refgen reverse loading happens by construction. The refgen sizing
+* below is UPSTREAM CONTEXT, not a CDAC optimization variable.
+.param wp_ref_mirr=8.0
+.param wn_ref_in=4.0
+.param l_ref_p=0.5
+.param l_ref_n=0.5
+.param c_ref=50f
+
+.subckt refgen VDD VSS vref
+XP vref vref VDD VDD sky130_fd_pr__pfet_01v8 L=l_ref_p W=wp_ref_mirr nf=1 m=1
+XN vref vref VSS VSS sky130_fd_pr__nfet_01v8 L=l_ref_n W=wn_ref_in nf=1 m=1
+.ends refgen
+
+Xref_src VDD VSS vref refgen
+Cref     vref 0 {c_ref}
+
+* Legacy ideal-source path: inject r_ref_src to re-enable a stiff source.
+.param r_ref_src=0
+.param c_ref_src=1e-18
+Cref_src vref 0 {c_ref_src}
+
+* --- CDAC phase clocks (same schedule as composed deck) ---
+.param tsamp=2n
+.param ttrial=3n
+Vphi_s   phi_s  0 PWL(0 {vddh} 'tsamp' {vddh} 'tsamp+20p' 0)
+Vnphi_s  nphi_s 0 PWL(0 0 'tsamp' 0 'tsamp+20p' {vddh})
+Vphi_b   phi_b  0 PWL(0 0 'ttrial' 0 'ttrial+20p' {vddh})
+Vnphi_b  nphi_b 0 PWL(0 {vddh} 'ttrial' {vddh} 'ttrial+20p' 0)
+
+* Sampled analog input (held DC)
+Vin vin 0 dc {vin_dc}
+
+* --- CDAC array (VERBATIM from composed deck) ---
+Xsw_in   cdac_top vin    phi_s  nphi_s VDD VSS tgate
+Cmsb     cdac_top  msb_bot {c_msb}
+Xsw_msb_s msb_bot VSS    phi_s  nphi_s VDD VSS tgate
+Xsw_msb_b msb_bot vref   phi_b  nphi_b VDD VSS tgate
+Csub     cdac_top  sub_bot {c_unit*3}
+Xsw_sub  sub_bot  VSS     phi_s  nphi_s VDD VSS tgate
+Ctop     cdac_top  0      2f
+
+* DOWNSTREAM COMPARATOR LOADING (AnaAgents corrected evaluator).
+* The old model was a FIXED LINEAR cap `Ccmp cdac_top 0 26f`. It cannot
+* reproduce the assembled loading: the real load is the preamp input device,
+* which is (a) design-dependent -- it scales with the input-pair sizing -- and
+* (b) swing-dependent. Measured on the good point, no single linear value fits
+* both c_msb=40f and c_msb=205f (best-fit 30f vs 110f).
+* So the ACTUAL preamp is instantiated here, VERBATIM from the composed deck,
+* with inp=cdac_top and inn=vref exactly as the assembled circuit wires it.
+* The comparator sizing params below are CONTEXT (the current downstream loading
+* condition), NOT CDAC optimization variables.
+* Legacy path: c_cmp_load stays available but defaults to ~0 so it adds nothing.
+Ccmp     cdac_top  0      {c_cmp_load}
+
+* ---- comparator preamp sizing = downstream loading CONTEXT (not CDAC DOFs) ---
+.param wp_pre_pre=2.0
+.param wn_pre_diff=8.0
+.param wn_pre_tail=4.0
+.param wp_pre_load=4.0
+.param wp_pre_xc=4.0
+.param wn_pre_nlatch=2.0
+.param l_pre_pre=0.15
+.param l_pre_diff=0.15
+.param l_pre_tail=0.15
+.param l_pre_load=0.15
+
+* Preamp clock: the assembled deck raises clk at 5.00n, i.e. the preamp is in
+* RESET for the whole CDAC redistribution window (3.02n -> 4.9n). Same here.
+.param tclk_cmp=5n
+Vclk_cmp  clk_cmp  0 PWL(0 0 'tclk_cmp' 0 'tclk_cmp+20p' {vddh})
+Vnclk_cmp nclk_cmp 0 PWL(0 {vddh} 'tclk_cmp' {vddh} 'tclk_cmp+20p' 0)
+
+.subckt preamp VDD VSS clk nclk inp inn bp bn op on
+XM1 on  clk VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_pre W=wp_pre_pre nf=1 m=4
+XM2 op  clk VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_pre W=wp_pre_pre nf=1 m=4
+XM3 on  inp net1 VSS sky130_fd_pr__nfet_01v8_lvt L=l_pre_diff W=wn_pre_diff nf=1 m=4
+XM4 op  inn net1 VSS sky130_fd_pr__nfet_01v8_lvt L=l_pre_diff W=wn_pre_diff nf=1 m=4
+XM5 net1 clk VSS VSS sky130_fd_pr__nfet_01v8 L=l_pre_tail W=wn_pre_tail nf=1 m=8
+XM6 net3 bp  VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_load W=wp_pre_load nf=1 m=2
+XM7 net2 bn  VDD VDD sky130_fd_pr__pfet_01v8 L=l_pre_load W=wp_pre_load nf=1 m=2
+XM8 bn op net3 VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_pre_xc   nf=1 m=2
+XM9 bp on net2 VDD sky130_fd_pr__pfet_01v8 L=0.15 W=wp_pre_xc   nf=1 m=2
+XM10 bn bp  VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+XM11 bn nclk VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+XM12 bp nclk VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+XM13 bp bn  VSS VSS sky130_fd_pr__nfet_01v8 L=0.15 W=wn_pre_nlatch nf=1 m=1
+.ends preamp
+
+* Real downstream load on cdac_top, wired exactly as the composed deck does.
+Xpre_load VDD VSS clk_cmp nclk_cmp cdac_top vref bp_l bn_l op_l on_l preamp
+Cop_l op_l 0 5f
+Con_l on_l 0 5f
+
+* ---------------- simulation control -------------------------------------
+.control
+set filetype=ascii
+set units=degrees
+set temp=27
+.options reltol=1e-3 abstol=1e-12 vntol=1e-6
+.options itl1=500 itl4=500
+
+* MINIMAL FIX: the assembled deck runs its SAR burst as `tran 5p 130n` with NO
+* uic, i.e. from the converged DC operating point. This deck used `uic`, so
+* every node started at 0 V and the weak 2-device refgen could not charge
+* vref to its steady value within the 2.5 ns pre-sample window: it measured
+* 0.254 V against the assembled 0.462 V (55%), which scaled the whole residue
+* down by the same factor. Dropping uic matches the assembled setup exactly.
+tran 5p 30n
+
+* --- CDAC residue step: top-plate level before vs after the bit-trial ---
+meas tran vref_ss   avg v(vref) from=2.5n to=2.9n
+meas tran vtop_pre  avg v(cdac_top) from=2.5n to=2.9n
+meas tran vtop_post avg v(cdac_top) from=4.6n to=4.9n
+
+* --- CDAC settling: time cdac_top comes within 1% of its post value ---
+let cdac_settled = vtop_pre + 0.99*(vtop_post - vtop_pre)
+meas tran t_settle_raw when v(cdac_top)=cdac_settled rise=1 from=3n to=5n
+
+* --- CDAC switch supply power over the window ---
+meas tran iavg avg i(vdd) from=0 to=29n
+
+* ---------------- spec packing with penalty defaults ----------------------
+let t_settle_pen = 30n
+let dnl_pen      = 0.9
+let pavg_pen     = abs(iavg) * 1.8
+
+* CDAC DNL-proxy: residue step vs ideal (vref/2 = MSB transition). Legacy literal
+* 0.355 (=0.71/2); DNL against the INJECTED vref is recomputed in Python from the
+* raw residue output column, so this .control block stays valid.
+let ideal_step  = 0.355
+let actual_step = vtop_post - vtop_pre
+let dnl_pen = abs(actual_step - ideal_step)
+
+if length(t_settle_raw) gt 0
+  let t_settle_pen = t_settle_raw - 3n
+end
+
+let _v_dnl = vector(1)
+let _v_set = vector(1)
+let _v_pwr = vector(1)
+* AnaAgents interface-negotiation: raw residue step output (cdac capability, col7)
+let _v_res = vector(1)
+let _v_vrf = vector(1)
+let _v_dnl[0] = dnl_pen
+let _v_set[0] = t_settle_pen
+let _v_pwr[0] = pavg_pen
+let _v_res[0] = actual_step
+let _v_vrf[0] = vref_ss
+wrdata meas.csv _v_dnl _v_set _v_pwr _v_res _v_vrf
+
+.endc
+.end

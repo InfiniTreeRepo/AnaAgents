@@ -1,0 +1,31 @@
+afe_chain — sensor-readout analog-front-end (AFE) signal chain benchmark
+========================================================================
+
+AnaAgents composed "chain" benchmark.  Feed-forward
+signal chain: LNA -> PGA1 -> PGA2 -> FILTER -> comparator/slicer.  Sky130A
+1.8 V, TT corner, 27 C.
+
+Construction
+------------
+This deck is an ORIGINAL construction for this project (no upstream import).
+It is built entirely from the Sky130 open PDK primitive devices
+(sky130_fd_pr__pfet_01v8, __nfet_01v8, __nfet_01v8_lvt) via the standard
+capacitively-coupled self-biased inverter amplifier topology and a StrongARM
+comparator.  The comparator topology follows the verified `ctdsm` quant cell
+already in this repo (netlist/ctdsm/), itself patterned on the sar3block
+preamp+latch.  No third-party netlist is vendored; only the Sky130 PDK models
+(Apache-2.0, google/skywater-pdk) are referenced via the .lib line.
+
+Blocks (5)
+----------
+  LNA   low-noise input inverter amp        owns: input-referred noise
+  PGA1  programmable-gain inverter amp       (gain/bandwidth/power shares)
+  PGA2  programmable-gain inverter amp       owns: large-signal output swing
+  FILTER inverter gain + active-RC low-pass  owns: stopband attenuation;
+                                             binding chain bandwidth
+  COMP  StrongARM comparator/slicer          owns: decision time + margin
+
+Coupling is feed-forward only (inter-stage coupling caps + next-stage load).
+Every spec is block-attributable within a few percent EXCEPT end-to-end
+settling, the one composed-only (loop) spec.  See afe_chain_sky130.yaml for
+the verified nominal and the block-vs-composed offset table.

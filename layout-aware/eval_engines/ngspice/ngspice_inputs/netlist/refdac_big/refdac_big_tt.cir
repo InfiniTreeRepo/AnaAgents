@@ -1,0 +1,310 @@
+* N=6-block COMPOSED reference + multi-channel data-converter subsystem
+* (Sky130, TT, 27 C, 1.8 V): BETA-MULTIPLIER VOLTAGE REFERENCE -> shared
+* cascode-bias network -> THREE current-steering DAC channels (A/B/C) ->
+* shared top-rail load.  AnaAgents large composed benchmark (bgr_ldo_sar scale).
+*
+* BLOCKS AND JOINT SIZING (44 params, all sized together):
+*  1. betaref (11): self-biased constant-gm MOS reference -> vref (~0.71 V).
+*  2. shared cascode-bias net (5): a VDD-referenced stacked-diode branch
+*     makes gcasc (~2 Vgs) shared by EVERY channel's cascode device.
+*  3-5. DAC channels A/B/C (9 each): an 8-bit binary-weighted cascoded
+*     current-steering array.  Each channel's unit current is set by the
+*     SHARED reference voltage across a per-channel resistor:
+*     I_unit = (vref - Vgs_bias)/r_ref, so every channel's full-scale span
+*     scales with vref.  Cells mirror the channel's local bias diode; the
+*     cascode gate is the SHARED gcasc.
+*  6. shared top-rail load (1): the three channel loads pull up to a common
+*     node vtop = VDD - (I_A+I_B+I_C)*r_top, so each channel's sink current
+*     droops the rail seen by the OTHER channels (inter-channel coupling).
+*
+* CROSS-BLOCK COUPLING (why this composed system is tightly coupled):
+*  - reference LEVEL/accuracy (betaref) sets EVERY channel's gain/span and,
+*    through headroom, its INL/compliance: one reference error moves all 3.
+*  - shared gcasc sets every channel's cascode operating point (INL).
+*  - shared vtop couples the channels through their common supply IR drop.
+*  - channel-to-channel SPAN MATCHING is a joint spec: the optimizer must
+*    coordinate 3 x (w_cs,l_cs,w_bias,r_ref,r_load) so the channels agree.
+*  Each single block (the reference alone, one channel alone) simulates far
+*  cheaper than the full composed deck (all channels + reference transient
+*  together), so a large block/composed cost ratio exists by construction.
+*
+* meas.csv (parallel code sweep, wrdata, 256 rows, 4 (idx,val) pairs):
+*   col 1 = V(outA)  col 3 = V(outB)  col 5 = V(outC)  col 7 = i(Vsup)
+* refmeas.csv (betaref scalars, wrdata, 1 row, 4 (idx,val) pairs):
+*   col 1 = vref_mV  col 3 = line_mV  col 5 = psrr_dB  col 7 = tstart_us
+* The CircuitClass `refdac_big` branch reads BOTH files: per-channel
+* endpoint INL/DNL/span/compliance + channel span-match + total power from
+* meas.csv, and the four reference scalars from refmeas.csv (11 specs).
+
+.include "@ANAAGENTS_ROOT@/layout-aware/eval_engines/pdk/sky130A/libs.tech/ngspice/corners/tt.spice"
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.option scale=1u
+
+* ================= sized PPAAS parameters (44 total) =================
+* ---- BLOCK 1: betaref (11) ----
+.param w_n1=4.0
+.param w_n2=16.0
+.param l_n=1.0
+.param w_p=8.0
+.param l_p=1.0
+.param w_p3=8.0
+.param r_s=5.0e3
+.param w_out=8.0
+.param l_out=1.0
+.param c_out=8.0e-12
+.param r_start=5.0e6
+* ---- BLOCK 2: shared cascode-bias network (5) ----
+.param r_casc=120e3
+.param w_ch=4.0
+.param l_ch=1.0
+.param w_cl=4.0
+.param l_cl=1.0
+* ---- BLOCK 3: DAC channel A (9) ----
+.param w_csA=5.0
+.param l_csA=3.0
+.param w_casA=5.0
+.param l_casA=3.0
+.param w_swA=10.0
+.param l_swA=0.15
+.param w_biasA=5.0
+.param r_refA=60000
+.param r_loadA=2900
+* ---- BLOCK 4: DAC channel B (9) ----
+.param w_csB=5.0
+.param l_csB=3.0
+.param w_casB=5.0
+.param l_casB=3.0
+.param w_swB=10.0
+.param l_swB=0.15
+.param w_biasB=5.0
+.param r_refB=60000
+.param r_loadB=2900
+* ---- BLOCK 5: DAC channel C (9) ----
+.param w_csC=5.0
+.param l_csC=3.0
+.param w_casC=5.0
+.param l_casC=3.0
+.param w_swC=10.0
+.param l_swC=0.15
+.param w_biasC=5.0
+.param r_refC=60000
+.param r_loadC=2900
+* ---- BLOCK 6: shared top-rail load (1) ----
+.param r_top=15.0
+
+.param vddh=1.8
+
+* ============================== SHARED SUPPLY =====================
+Vsup vdd 0 dc {vddh} ac 1
+
+* ==================== BLOCK 1: betaref core ======================
+XMP1 nl nr vdd vdd sky130_fd_pr__pfet_01v8 L=l_p W=w_p nf=1 m=1
+XMP2 nr nr vdd vdd sky130_fd_pr__pfet_01v8 L=l_p W=w_p nf=1 m=1
+XMN1 nl nl 0  0 sky130_fd_pr__nfet_01v8 L=l_n W=w_n1 nf=1 m=1
+XMN2 nr nl ns 0 sky130_fd_pr__nfet_01v8 L=l_n W=w_n2 nf=1 m=1
+Rs ns 0 {r_s}
+Rstart vdd nl {r_start}
+XMP3  vref nr   vdd vdd sky130_fd_pr__pfet_01v8 L=l_p   W=w_p3  nf=1 m=1
+XMNout vref vref 0  0   sky130_fd_pr__nfet_01v8 L=l_out W=w_out nf=1 m=1
+Cout vref 0 {c_out}
+
+* ============== BLOCK 2: shared cascode-bias network =============
+* VDD-referenced stacked-diode branch -> gcasc (~2 Vgs), shared by all
+* channel cascode devices.  gcasc = ncc.
+Rcasc vdd ncc {r_casc}
+XMch ncc  ncc  nccm 0 sky130_fd_pr__nfet_01v8 L=l_ch W=w_ch nf=1 m=1
+XMcl nccm nccm 0    0 sky130_fd_pr__nfet_01v8 L=l_cl W=w_cl nf=1 m=1
+
+* ==================== DAC cell subckt ============================
+* one cascoded current-steering cell (m applied by the instance).
+.subckt dcell OUT gate gbias gcasc wcs=5 lcs=1 wcas=5 lcas=1 wsw=10 lsw=0.15
+XMcs  ncs  gbias 0    0 sky130_fd_pr__nfet_01v8 L=lcs  W=wcs  nf=1 m=1
+XMcas ncas gcasc ncs  0 sky130_fd_pr__nfet_01v8 L=lcas W=wcas nf=1 m=1
+XMsw  OUT  gate  ncas 0 sky130_fd_pr__nfet_01v8 L=lsw  W=wsw  nf=1 m=1
+Rleak ncas 0 1G
+.ends dcell
+
+* ==================== shared top-rail load =======================
+* all channel loads pull up to vtop; r_top is the shared supply IR path.
+Rtop vdd vtop {r_top}
+
+* ==================== bit-control sources (shared) ===============
+Vb0 g0 0 dc 0
+Vb1 g1 0 dc 0
+Vb2 g2 0 dc 0
+Vb3 g3 0 dc 0
+Vb4 g4 0 dc 0
+Vb5 g5 0 dc 0
+Vb6 g6 0 dc 0
+Vb7 g7 0 dc 0
+
+* -------- DAC channel A: local vref-referenced mirror + array --------
+RrefA vref nbiasA {r_refA}
+XMbiasA nbiasA nbiasA 0 0 sky130_fd_pr__nfet_01v8 L=l_csA W=w_biasA nf=1 m=1
+RloadA vtop outA {r_loadA}
+X0A outA g0 nbiasA ncc dcell m=1 wcs=w_csA lcs=l_csA wcas=w_casA lcas=l_casA wsw=w_swA lsw=l_swA
+X1A outA g1 nbiasA ncc dcell m=2 wcs=w_csA lcs=l_csA wcas=w_casA lcas=l_casA wsw=w_swA lsw=l_swA
+X2A outA g2 nbiasA ncc dcell m=4 wcs=w_csA lcs=l_csA wcas=w_casA lcas=l_casA wsw=w_swA lsw=l_swA
+X3A outA g3 nbiasA ncc dcell m=8 wcs=w_csA lcs=l_csA wcas=w_casA lcas=l_casA wsw=w_swA lsw=l_swA
+X4A outA g4 nbiasA ncc dcell m=16 wcs=w_csA lcs=l_csA wcas=w_casA lcas=l_casA wsw=w_swA lsw=l_swA
+X5A outA g5 nbiasA ncc dcell m=32 wcs=w_csA lcs=l_csA wcas=w_casA lcas=l_casA wsw=w_swA lsw=l_swA
+X6A outA g6 nbiasA ncc dcell m=64 wcs=w_csA lcs=l_csA wcas=w_casA lcas=l_casA wsw=w_swA lsw=l_swA
+X7A outA g7 nbiasA ncc dcell m=128 wcs=w_csA lcs=l_csA wcas=w_casA lcas=l_casA wsw=w_swA lsw=l_swA
+
+* -------- DAC channel B: local vref-referenced mirror + array --------
+RrefB vref nbiasB {r_refB}
+XMbiasB nbiasB nbiasB 0 0 sky130_fd_pr__nfet_01v8 L=l_csB W=w_biasB nf=1 m=1
+RloadB vtop outB {r_loadB}
+X0B outB g0 nbiasB ncc dcell m=1 wcs=w_csB lcs=l_csB wcas=w_casB lcas=l_casB wsw=w_swB lsw=l_swB
+X1B outB g1 nbiasB ncc dcell m=2 wcs=w_csB lcs=l_csB wcas=w_casB lcas=l_casB wsw=w_swB lsw=l_swB
+X2B outB g2 nbiasB ncc dcell m=4 wcs=w_csB lcs=l_csB wcas=w_casB lcas=l_casB wsw=w_swB lsw=l_swB
+X3B outB g3 nbiasB ncc dcell m=8 wcs=w_csB lcs=l_csB wcas=w_casB lcas=l_casB wsw=w_swB lsw=l_swB
+X4B outB g4 nbiasB ncc dcell m=16 wcs=w_csB lcs=l_csB wcas=w_casB lcas=l_casB wsw=w_swB lsw=l_swB
+X5B outB g5 nbiasB ncc dcell m=32 wcs=w_csB lcs=l_csB wcas=w_casB lcas=l_casB wsw=w_swB lsw=l_swB
+X6B outB g6 nbiasB ncc dcell m=64 wcs=w_csB lcs=l_csB wcas=w_casB lcas=l_casB wsw=w_swB lsw=l_swB
+X7B outB g7 nbiasB ncc dcell m=128 wcs=w_csB lcs=l_csB wcas=w_casB lcas=l_casB wsw=w_swB lsw=l_swB
+
+* -------- DAC channel C: local vref-referenced mirror + array --------
+RrefC vref nbiasC {r_refC}
+XMbiasC nbiasC nbiasC 0 0 sky130_fd_pr__nfet_01v8 L=l_csC W=w_biasC nf=1 m=1
+RloadC vtop outC {r_loadC}
+X0C outC g0 nbiasC ncc dcell m=1 wcs=w_csC lcs=l_csC wcas=w_casC lcas=l_casC wsw=w_swC lsw=l_swC
+X1C outC g1 nbiasC ncc dcell m=2 wcs=w_csC lcs=l_csC wcas=w_casC lcas=l_casC wsw=w_swC lsw=l_swC
+X2C outC g2 nbiasC ncc dcell m=4 wcs=w_csC lcs=l_csC wcas=w_casC lcas=l_casC wsw=w_swC lsw=l_swC
+X3C outC g3 nbiasC ncc dcell m=8 wcs=w_csC lcs=l_csC wcas=w_casC lcas=l_casC wsw=w_swC lsw=l_swC
+X4C outC g4 nbiasC ncc dcell m=16 wcs=w_csC lcs=l_csC wcas=w_casC lcas=l_casC wsw=w_swC lsw=l_swC
+X5C outC g5 nbiasC ncc dcell m=32 wcs=w_csC lcs=l_csC wcas=w_casC lcas=l_casC wsw=w_swC lsw=l_swC
+X6C outC g6 nbiasC ncc dcell m=64 wcs=w_csC lcs=l_csC wcas=w_casC lcas=l_casC wsw=w_swC lsw=l_swC
+X7C outC g7 nbiasC ncc dcell m=128 wcs=w_csC lcs=l_csC wcas=w_casC lcas=l_casC wsw=w_swC lsw=l_swC
+
+* ============================== analyses =========================
+.control
+set filetype=ascii
+set temp=27
+set units=degrees
+.options reltol=1e-4 abstol=1e-13 vntol=1e-7 gmin=1e-13
+.options itl1=500 itl6=200
+
+* --- betaref scalar store plot ---
+setplot new
+set rstore = $curplot
+let s_vref = 0.0
+let s_vlo  = 0.0
+let s_vhi  = 0.0
+let s_psrr = 0.0
+let s_tstr = 999e-6
+* AnaAgents interface-observability slots (inert: appended AFTER the four scored
+* vectors, so refmeas.csv cols 1/3/5/7 keep their meaning and no threshold,
+* objective or score can change).  gcasc = v(ncc) is the SECOND shared
+* reference quantity every channel's cascode gate sits on; nbiasA/B/C are what
+* each channel actually receives after its own r_ref.
+let s_gcasc = 0.0
+let s_nbA   = 0.0
+let s_nbB   = 0.0
+let s_nbC   = 0.0
+setplot const
+
+* ---- op at 1.8 V: nominal vref (DAC bits 0) ----
+alter Vsup = 1.8
+op
+let {$rstore}.s_vref = v(vref)
+let {$rstore}.s_gcasc = v(ncc)
+let {$rstore}.s_nbA   = v(nbiasA)
+let {$rstore}.s_nbB   = v(nbiasB)
+let {$rstore}.s_nbC   = v(nbiasC)
+* ---- line sensitivity ----
+alter Vsup = 1.62
+op
+let {$rstore}.s_vlo = v(vref)
+alter Vsup = 1.98
+op
+let {$rstore}.s_vhi = v(vref)
+* ---- PSRR at 1 kHz ----
+alter Vsup = 1.8
+op
+ac dec 10 100 1e6
+let psrr_lin = 1.0
+meas ac psrr_lin find vm(vref) at=1e3
+let psrr_lin_g = psrr_lin + 1e-12
+let {$rstore}.s_psrr = -20 * log10(psrr_lin_g)
+* ---- cold-start settling (uic transient; DAC idle) ----
+alter Vsup = 1.8
+tran 0.05u 80u uic
+let s_tstr_local = 80e-6
+meas tran vfin avg v(vref) from=70u to=80u
+let thr = 0.95 * vfin
+meas tran tstr_raw when v(vref)=thr rise=1
+if length(tstr_raw) gt 0
+  let s_tstr_local = tstr_raw
+end
+let {$rstore}.s_tstr = s_tstr_local
+
+* ---- 3-channel parallel code sweep (256 op solves at Vsup = 1.8) ----
+alter Vsup = 1.8
+setplot new
+set dstore = $curplot
+let code = vector(256)
+let voA = code * 0
+let voB = code * 0
+let voC = code * 0
+let ii  = code * 0
+setplot const
+let vbit = 1.8
+let k = 0
+dowhile k < 256
+  let c = k
+  let b0 = c - 2*floor(c/2)
+  let c = floor(c/2)
+  let b1 = c - 2*floor(c/2)
+  let c = floor(c/2)
+  let b2 = c - 2*floor(c/2)
+  let c = floor(c/2)
+  let b3 = c - 2*floor(c/2)
+  let c = floor(c/2)
+  let b4 = c - 2*floor(c/2)
+  let c = floor(c/2)
+  let b5 = c - 2*floor(c/2)
+  let c = floor(c/2)
+  let b6 = c - 2*floor(c/2)
+  let c = floor(c/2)
+  let b7 = c - 2*floor(c/2)
+  alter Vb0 = b0 * vbit
+  alter Vb1 = b1 * vbit
+  alter Vb2 = b2 * vbit
+  alter Vb3 = b3 * vbit
+  alter Vb4 = b4 * vbit
+  alter Vb5 = b5 * vbit
+  alter Vb6 = b6 * vbit
+  alter Vb7 = b7 * vbit
+  op
+  let {$dstore}.voA[k] = v(outA)
+  let {$dstore}.voB[k] = v(outB)
+  let {$dstore}.voC[k] = v(outC)
+  let {$dstore}.ii[k]  = i(Vsup)
+  let k = k + 1
+end
+
+* ---------------- pack the two output files ----------------
+setplot $rstore
+let v_vref = vector(1)
+let v_line = vector(1)
+let v_psrr = vector(1)
+let v_tstr = vector(1)
+let v_vref[0] = s_vref * 1e3
+let v_line[0] = abs(s_vhi - s_vlo) * 1e3
+let v_psrr[0] = s_psrr
+let v_tstr[0] = s_tstr * 1e6
+let v_gcasc = vector(1)
+let v_nbA   = vector(1)
+let v_nbB   = vector(1)
+let v_nbC   = vector(1)
+let v_gcasc[0] = s_gcasc
+let v_nbA[0]   = s_nbA
+let v_nbB[0]   = s_nbB
+let v_nbC[0]   = s_nbC
+wrdata refmeas.csv v_vref v_line v_psrr v_tstr v_gcasc v_nbA v_nbB v_nbC
+setplot $dstore
+wrdata meas.csv voA voB voC ii
+.endc
+.end
